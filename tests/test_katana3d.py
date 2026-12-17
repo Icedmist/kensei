@@ -1,0 +1,289 @@
+"""Comprehensive test suite for KATANA TERMINAL 3D."""
+
+from collections import deque
+import math
+import os
+import sys
+import tempfile
+import time
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from katana3d.engine import SamuraiEngine, WALL_TILES
+from katana3d.forge_ui import ForgeUI
+from katana3d.katana import (
+    BLADE_STEELS,
+    ELEMENTAL_AURAS,
+    KatanaConfig,
+    TSUBA_STYLES,
+    TSUKA_WRAPS,
+)
+from katana3d.realms import REALMS
+from katana3d.renderer import HDRenderer
+
+
+class TestKatanaTerminal3D(unittest.TestCase):
+    def test_all_realms_rectangular_and_fully_reachable(self) -> None:
+        for idx, realm in enumerate(REALMS):
+            widths = {len(row) for row in realm.grid}
+            self.assertEqual(len(widths), 1, f"Realm {idx + 1} has jagged rows")
+
+            engine = SamuraiEngine(realm_index=idx)
+            start = (int(engine.player.x), int(engine.player.y))
+            visited = {start}
+            q = deque([start])
+
+            while q:
+                cx, cy = q.popleft()
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, ny = cx + dx, cy + dy
+                    if (
+                        0 <= nx < engine.width
+                        and 0 <= ny < engine.height
+                        and (nx, ny) not in visited
+                        and engine.tile_at(nx, ny) not in WALL_TILES
+                    ):
+                        visited.add((nx, ny))
+                        q.append((nx, ny))
+
+            gx, gy = int(engine.gate_pos[0]), int(engine.gate_pos[1])
+            self.assertIn((gx, gy), visited, f"Torii Gate unreachable in realm {idx + 1}")
+
+            seals = [p for p in engine.props if p.kind == "seal"]
+            forges = [p for p in engine.props if p.kind == "forge"]
+            self.assertEqual(len(seals), 1, f"Realm {idx + 1} must have 1 Jade Seal")
+            self.assertGreaterEqual(len(forges), 1, f"Realm {idx + 1} must have >=1 Forge Shrine")
+
+            for p in engine.props:
+                self.assertIn(
+                    (int(p.x), int(p.y)),
+                    visited,
+                    f"Prop {p.kind} at ({p.x}, {p.y}) unreachable in realm {idx + 1}",
+                )
+
+            for e in engine.enemies:
+                self.assertIn(
+                    (int(e.x), int(e.y)),
+                    visited,
+                    f"Enemy {e.kind} at ({e.x}, {e.y}) unreachable in realm {idx + 1}",
+                )
+
+    def test_katana_customization_upgrades_and_persistence(self) -> None:
+        k = KatanaConfig()
+        base_dmg = k.slash_damage
+        base_len = k.visual_length_factor
+        base_cd = k.swing_cooldown
+
+        # Upgrade sharpness & reach with Shrine 20% discount
+        ok, koban, orbs, _ = k.upgrade_stat("sharpness", 500, 5, shrine_discount=True)
+        self.assertTrue(ok)
+        self.assertEqual(k.sharpness, 2)
+        self.assertGreater(k.slash_damage, base_dmg)
+
+        ok, koban, orbs, _ = k.upgrade_stat("reach", koban, orbs, shrine_discount=False)
+        self.assertTrue(ok)
+        self.assertGreater(k.visual_length_factor, base_len)
+
+        ok, koban, orbs, _ = k.upgrade_stat("swiftness", koban, orbs)
+        self.assertTrue(ok)
+        self.assertLess(k.swing_cooldown, base_cd)
+
+        # Buy Damascus steel + Flame aura + Dragon tsuba + Crimson tsuka
+        ok, koban, _ = k.select_or_buy_steel("damascus", 400)
+        self.assertTrue(ok)
+        self.assertEqual(k.steel_id, "damascus")
+
+        ok, koban, orbs, _ = k.select_or_buy_aura("flame", 400, 2)
+        self.assertTrue(ok)
+        self.assertEqual(k.aura_id, "flame")
+
+        ok, koban, _ = k.select_or_buy_tsuba("dragon", 400)
+        self.assertTrue(ok)
+        self.assertEqual(k.tsuba_id, "dragon")
+
+        ok, koban, _ = k.select_or_buy_tsuka("crimson", 400)
+        self.assertTrue(ok)
+        self.assertEqual(k.tsuka_id, "crimson")
+
+        # Insufficient Koban must fail cleanly
+        ok, rem_k, _ = k.select_or_buy_steel("celestial", 10)
+        self.assertFalse(ok)
+        self.assertEqual(rem_k, 10)
+
+        # Save & load JSON round-trip
+        k.name = "Muramasa"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "katana.json")
+            k.save_to_file(path)
+            loaded = KatanaConfig.load_from_file(path)
+            self.assertEqual(loaded.name, "Muramasa")
+            self.assertEqual(loaded.steel_id, "damascus")
+            self.assertEqual(loaded.aura_id, "flame")
+            self.assertEqual(loaded.tsuba_id, "dragon")
+            self.assertEqual(loaded.tsuka_id, "crimson")
+            self.assertEqual(loaded.sharpness, 2)
+            self.assertIn("damascus", loaded.unlocked_steels)
+
+    def test_samurai_slash_elemental_burn_dash_and_parry(self) -> None:
+        k = KatanaConfig(aura_id="flame", steel_id="crimson_oni", sharpness=2)
+        engine = SamuraiEngine(realm_index=0, katana=k, rng_seed=42)
+
+        # Face the bamboo dummy right in front of spawn (2.5, 2.5) -> (4.5, 2.5)
+        dummy = next(e for e in engine.enemies if e.kind == "dummy")
+        engine.player.x = dummy.x - 1.3
+        engine.player.y = dummy.y
+        engine.player.angle = 0.0
+
+        init_hp = dummy.hp
+        self.assertTrue(engine.slash())
+        self.assertLess(dummy.hp, init_hp)
+        self.assertGreater(dummy.burn_timer, 0.0)
+
+        # Tick burn DoT
+        hp_after_slash = dummy.hp
+        for _ in range(10):
+            engine.update(0.1)
+        self.assertLess(dummy.hp, hp_after_slash)
+
+        # Test Iaijutsu Dash movement
+        start_x = engine.player.x
+        engine.dash_cooldown = 0.0
+        self.assertTrue(engine.iaijutsu_dash())
+        for _ in range(5):
+            engine.update(0.05)
+        self.assertNotEqual(engine.player.x, start_x)
+
+        # Test Perfect Parry reflects damage and awards +25 Koban
+        ronin = next(e for e in engine.enemies if e.kind == "ronin")
+        ronin.x = engine.player.x + 0.6
+        ronin.y = engine.player.y
+        ronin.alerted = True
+        ronin.attack_cooldown = 0.0
+        ronin_hp = ronin.hp
+        koban_before = engine.player.koban
+        engine.dash_timer = 0.0
+        engine.trigger_guard()
+        engine.update(0.05)
+        self.assertLess(ronin.hp, ronin_hp)
+        self.assertGreater(ronin.stun_timer, 0.0)
+        self.assertEqual(engine.player.koban, koban_before + 25)
+
+    def test_realm_progression_and_shogun_boss_gate(self) -> None:
+        engine = SamuraiEngine(realm_index=0)
+        # Gate stays locked without Jade Seal
+        engine.player.x, engine.player.y = engine.gate_pos
+        engine.update(0.05)
+        self.assertEqual(engine.realm_index, 0)
+
+        # Progress through Realms 1 & 2
+        for expected in (0, 1):
+            self.assertEqual(engine.realm_index, expected)
+            seal = next(p for p in engine.props if p.kind == "seal")
+            engine.player.x, engine.player.y = seal.x, seal.y
+            engine.update(0.05)
+            self.assertTrue(engine.player.has_seal)
+            engine.player.x, engine.player.y = engine.gate_pos
+            engine.update(0.05)
+
+        # Now in Realm 3: even with Seal, gate stays locked until Shogun is defeated
+        self.assertEqual(engine.realm_index, 2)
+        seal = next(p for p in engine.props if p.kind == "seal")
+        engine.player.x, engine.player.y = seal.x, seal.y
+        engine.update(0.05)
+        engine.player.x, engine.player.y = engine.gate_pos
+        engine.update(0.05)
+        self.assertFalse(engine.victory)
+
+        # Defeat Shogun -> Victory!
+        for e in engine.enemies:
+            if e.kind == "shogun":
+                e.alive = False
+        engine.update(0.05)
+        self.assertTrue(engine.victory)
+
+    def test_forge_ui_interaction_and_live_preview(self) -> None:
+        engine = SamuraiEngine(realm_index=0)
+        engine.player.koban = 1000
+        engine.player.spirit_orbs = 5
+        engine.toggle_forge()
+        self.assertTrue(engine.forge_open)
+
+        ui = ForgeUI()
+        # Upgrade Sharpness on Tab 1
+        ui.handle_key("ENTER", engine)
+        self.assertEqual(engine.katana.sharpness, 2)
+
+        # Switch to Steel tab (2), select Damascus, buy & equip
+        ui.handle_key("2", engine)
+        ui.handle_key("DOWN", engine)
+        ui.handle_key("ENTER", engine)
+        self.assertEqual(engine.katana.steel_id, "damascus")
+
+        # Switch to Aura tab (3), select Frost, imbue
+        ui.handle_key("3", engine)
+        ui.handle_key("DOWN", engine)
+        ui.handle_key("DOWN", engine)
+        ui.handle_key("ENTER", engine)
+        self.assertEqual(engine.katana.aura_id, "frost")
+
+        # Rename blade
+        old_name = engine.katana.name
+        ui.handle_key("n", engine)
+        self.assertNotEqual(engine.katana.name, old_name)
+
+        # Render HD & ASCII Forge UI
+        hd_screen = ui.render(engine, 100, 32, ascii_mode=False)
+        ascii_screen = ui.render(engine, 100, 32, ascii_mode=True)
+        self.assertIn("\u2580", hd_screen)
+        self.assertIn("KATANA FORGE", ascii_screen)
+
+        # Close forge
+        self.assertFalse(ui.handle_key("ESC", engine))
+        self.assertFalse(engine.forge_open)
+
+    def test_hd_and_ascii_renderer_all_stances_and_customizations(self) -> None:
+        engine = SamuraiEngine(realm_index=0)
+        hd = HDRenderer(ascii_mode=False)
+        asc = HDRenderer(ascii_mode=True)
+
+        # Title screen
+        self.assertIn("KATANA", hd.render_title_screen(100, 30))
+
+        # Render across all steels, auras, tsubas, and stances
+        for i in range(len(BLADE_STEELS)):
+            engine.katana.steel_id = BLADE_STEELS[i].id
+            engine.katana.aura_id = ELEMENTAL_AURAS[i % len(ELEMENTAL_AURAS)].id
+            engine.katana.tsuba_id = TSUBA_STYLES[i % len(TSUBA_STYLES)].id
+            engine.katana.tsuka_id = TSUKA_WRAPS[i % len(TSUKA_WRAPS)].id
+            engine.katana.reach = (i % 5) + 1
+
+            if i == 0:
+                engine.trigger_flourish()
+            elif i == 1:
+                engine.trigger_guard()
+            else:
+                engine.swing_cooldown = 0.0
+                engine.slash()
+
+            t0 = time.monotonic()
+            frame = hd.render_frame(engine, 96, 28)
+            elapsed = time.monotonic() - t0
+            self.assertIn("\u2580", frame)
+            self.assertIn("\x1b[38;2;", frame)
+            self.assertLess(elapsed, 0.5, "Frame rendering took unexpectedly long")
+
+        # ASCII fallback mode
+        a_frame = asc.render_frame(engine, 90, 26)
+        self.assertNotIn("\u2580", a_frame)
+
+        # End screens
+        engine.game_over = True
+        self.assertIn("GAME OVER", hd.render_frame(engine, 96, 28))
+        engine.game_over = False
+        engine.victory = True
+        self.assertIn("VICTORY", hd.render_frame(engine, 96, 28))
+
+
+if __name__ == "__main__":
+    unittest.main()
