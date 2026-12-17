@@ -1,4 +1,4 @@
-"""Pure-ASCII Samurai character poses, title emblem, and 3D world sprites."""
+"""Kurosawa Noir Black & White Pure-ASCII Human Samurai Poses & World Sprites."""
 
 from dataclasses import dataclass
 from typing import Dict, List, Tuple
@@ -9,7 +9,7 @@ RGB = Tuple[int, int, int]
 @dataclass(frozen=True)
 class AsciiSprite:
     rows: Tuple[str, ...]
-    color_rows: Tuple[str, ...]  # Parallel color-key grid matching `rows`
+    color_rows: Tuple[str, ...]
     palette: Dict[str, RGB]
     glow_keys: str = ""
     scale: float = 1.0
@@ -20,216 +20,236 @@ class AsciiSprite:
 class SamuraiPose:
     rows: Tuple[str, ...]
     color_rows: Tuple[str, ...]
-    hand_col: int   # Column inside pose where samurai's hand grips the katana hilt
-    hand_row: int   # Row inside pose where samurai's hand grips the katana hilt
+    hand_col: int
+    hand_row: int
 
 
+# Strict Kurosawa Noir Monochrome Palette (Pure Black & White / Silver / Ash)
 SAMURAI_PALETTE: Dict[str, RGB] = {
-    "K": (222, 192, 110),  # Woven straw kasa hat
-    "k": (168, 134, 62),   # Hat rim shadow
-    "H": (44, 68, 136),    # Indigo samurai haori coat
-    "h": (78, 108, 182),   # Coat highlight / trim
-    "A": (132, 140, 158),  # Shoulder armor plates (sode)
-    "G": (244, 198, 64),   # Gold brocade & clan crest
-    "R": (214, 42, 54),    # Crimson scarf & obi sash
-    "D": (58, 56, 72),     # Hakama trousers / shadow
-    "S": (228, 224, 212),  # Tabi wraps / white silk collar
-    "W": (146, 98, 54),    # Scabbard / gauntlets
+    "W": (246, 246, 246),  # Stark white highlight (headband, collar, steel trim)
+    "S": (208, 208, 208),  # Bright silver (skin/neck/wraps/sash highlights)
+    "L": (168, 168, 168),  # Light ash gray (kimono fold / armor edge)
+    "M": (122, 122, 122),  # Mid charcoal (haori coat / hakama)
+    "D": (76, 76, 76),     # Deep shadow gray (hair, scabbard, trousers)
+    "K": (48, 48, 48),     # Near-black ink outline
 }
 
-# 3rd-Person Samurai Poses (viewed from hero over-the-shoulder perspective facing into the 3D world!)
+# Real Human Samurai Warrior (Chonmage topknot, streaming headband, muscular shoulders,
+# belted kimono, saya scabbard at hip, striding hakama legs — NO decoy scarecrow!)
 SAMURAI_IDLE = SamuraiPose(
     rows=(
-        r"       _.---._       ",
-        r"    .-'=======`-.    ",
-        r"  .'_____________\   ",
-        r"      |:::::::|      ",
-        r"   __/| /===\ |\__   ",
-        r"  /===|/||G||\|===\  ",
-        r"  |===|=======|===|  ",
-        r"   \~~|RRRRRRR|  /|  ",
-        r"    ~~| / | \ | /    ",
-        r"     /| | | | |\     ",
-        r"    / | | | | | \    ",
-        r"   /  |_|   |_|  \   ",
+        r"         _           ",
+        r"       _( )_         ",
+        r"     ~~|===|         ",
+        r"    ~~ \___/         ",
+        r"      _/ | \_        ",
+        r"    /` \___/ `\      ",
+        r"   /  |  \  |  \     ",
+        r"  /|  |==+==|  |\    ",
+        r" / | /=======\ | \   ",
+        r"   \/  /   \  \/     ",
+        r"      /  |  \        ",
+        r"     /   |   \       ",
+        r"    /_|     |_\      ",
     ),
     color_rows=(
-        r"       KKKKKKK       ",
-        r"    KKKKKKKKKKKKK    ",
-        r"  kkkkkkkkkkkkkkkk   ",
-        r"      DDDDDDDDD      ",
-        r"   AAAH HhhHH HAAA   ",
-        r"  AAAAHHHGGHHHAAAAA  ",
-        r"  AAAAHhhhhhhhHAAAA  ",
-        r"   RRRHRRRRRRRH  WW  ",
-        r"    RRH H H H H W    ",
-        r"     DH D D D HD     ",
-        r"    D D D D D D D    ",
-        r"   D  SSS   SSS  D   ",
+        r"         D           ",
+        r"       DDKDD         ",
+        r"     WWWWWWW         ",
+        r"    WW SSSSS         ",
+        r"      LLKSKLL        ",
+        r"    MMKWLLLWKMM      ",
+        r"   MKKLKKWKKLKKM     ",
+        r"  LMKKLLLLLLLKKML    ",
+        r" D L WWWWWWWWW L W   ",
+        r"   DDKKMKKKMKKDD     ",
+        r"      MKKDKKM        ",
+        r"     MKKKDKKKM       ",
+        r"    WWW     WWW      ",
     ),
     hand_col=17,
-    hand_row=7,
+    hand_row=8,
 )
 
 SAMURAI_WALK_A = SamuraiPose(
     rows=(
-        r"       _.---._       ",
-        r"    .-'=======`-.    ",
-        r"  .'_____________\   ",
-        r"      |:::::::|      ",
-        r"   __/| /===\ |\__   ",
-        r"  /===|/||G||\|===\  ",
-        r"  |===|=======|===|  ",
-        r"  ~~~\|RRRRRRR|  /|  ",
-        r"   ~~~| / | \ | /    ",
-        r"    / | |   | | \    ",
-        r"   /  | |    \ \     ",
-        r"  /   |_|     \_\    ",
+        r"         _           ",
+        r"       _( )_         ",
+        r"    ~~~|===|         ",
+        r"   ~~~ \___/         ",
+        r"      _/ | \_        ",
+        r"    /` \___/ `\      ",
+        r"   /  |  \  |  \     ",
+        r"  /|  |==+==|  |\    ",
+        r" / | /=======\ | \   ",
+        r"   \/  /   \  \/     ",
+        r"     / /    \ \      ",
+        r"    / /      \ \     ",
+        r"   /_/        \_\    ",
     ),
     color_rows=(
-        r"       KKKKKKK       ",
-        r"    KKKKKKKKKKKKK    ",
-        r"  kkkkkkkkkkkkkkkk   ",
-        r"      DDDDDDDDD      ",
-        r"   AAAH HhhHH HAAA   ",
-        r"  AAAAHHHGGHHHAAAAA  ",
-        r"  AAAAHhhhhhhhHAAAA  ",
-        r"  RRRRHRRRRRRRH  WW  ",
-        r"   RRRH H H H H W    ",
-        r"    D D D   D D D    ",
-        r"   D  D D    D D     ",
-        r"  D   SSS     SSS    ",
+        r"         D           ",
+        r"       DDKDD         ",
+        r"    WWWWWWWW         ",
+        r"   WWW SSSSS         ",
+        r"      LLKSKLL        ",
+        r"    MMKWLLLWKMM      ",
+        r"   MKKLKKWKKLKKM     ",
+        r"  LMKKLLLLLLLKKML    ",
+        r" D L WWWWWWWWW L W   ",
+        r"   DDKKMKKKMKKDD     ",
+        r"     MKM    MKM      ",
+        r"    MKM      MKM     ",
+        r"   WWW        WWW    ",
     ),
     hand_col=17,
-    hand_row=7,
+    hand_row=8,
 )
 
 SAMURAI_WALK_B = SamuraiPose(
     rows=(
-        r"       _.---._       ",
-        r"    .-'=======`-.    ",
-        r"  .'_____________\   ",
-        r"      |:::::::|      ",
-        r"   __/| /===\ |\__   ",
-        r"  /===|/||G||\|===\  ",
-        r"  |===|=======|===|  ",
-        r"   \~~|RRRRRRR|  /|  ",
-        r"    ~~| / | \ | /    ",
-        r"     / /   | | \     ",
-        r"    / /    | |  \    ",
-        r"   /_/     |_|   \   ",
+        r"         _           ",
+        r"       _( )_         ",
+        r"     ~~|===|         ",
+        r"    ~~ \___/         ",
+        r"      _/ | \_        ",
+        r"    /` \___/ `\      ",
+        r"   /  |  \  |  \     ",
+        r"  /|  |==+==|  |\    ",
+        r" / | /=======\ | \   ",
+        r"   \/  /   \  \/     ",
+        r"      / / \ \        ",
+        r"     / /   \ \       ",
+        r"    /_/     \_\      ",
     ),
     color_rows=(
-        r"       KKKKKKK       ",
-        r"    KKKKKKKKKKKKK    ",
-        r"  kkkkkkkkkkkkkkkk   ",
-        r"      DDDDDDDDD      ",
-        r"   AAAH HhhHH HAAA   ",
-        r"  AAAAHHHGGHHHAAAAA  ",
-        r"  AAAAHhhhhhhhHAAAA  ",
-        r"   RRRHRRRRRRRH  WW  ",
-        r"    RRH H H H H W    ",
-        r"     D D   D D D     ",
-        r"    D D    D D  D    ",
-        r"   SSS     SSS   D   ",
+        r"         D           ",
+        r"       DDKDD         ",
+        r"     WWWWWWW         ",
+        r"    WW SSSSS         ",
+        r"      LLKSKLL        ",
+        r"    MMKWLLLWKMM      ",
+        r"   MKKLKKWKKLKKM     ",
+        r"  LMKKLLLLLLLKKML    ",
+        r" D L WWWWWWWWW L W   ",
+        r"   DDKKMKKKMKKDD     ",
+        r"      MKM MKM        ",
+        r"     MKM   MKM       ",
+        r"    WWW     WWW      ",
     ),
     hand_col=17,
-    hand_row=7,
+    hand_row=8,
 )
 
 SAMURAI_SLASH = SamuraiPose(
     rows=(
-        r"        _.---._      ",
-        r"     .-'=======`-.   ",
-        r"   .'_____________\  ",
-        r"       |:::::::|     ",
-        r"   ___/| /===\ |\__  ",
-        r"  /====|/||G||\|===\ ",
-        r"  \====|=======|===/ ",
-        r"  ~~~~\|RRRRRRR|__/  ",
-        r"   ~~~~| / | \ |     ",
-        r"     / | |   | | \   ",
-        r"    /  |_|   |_|  \  ",
+        r"          _          ",
+        r"        _( )_        ",
+        r"    ~~~~|===|        ",
+        r"   ~~~  \___/        ",
+        r"       _/ | \__      ",
+        r"     /` \___/  `\    ",
+        r"    /  |  \  |   \   ",
+        r"   /|  |==+==|===-\  ",
+        r"  / | /=======\    \ ",
+        r"    \/  /   \  \     ",
+        r"      / /    \ \     ",
+        r"     / /      \ \    ",
+        r"    /_/        \_\   ",
     ),
     color_rows=(
-        r"        KKKKKKK      ",
-        r"     KKKKKKKKKKKKK   ",
-        r"   kkkkkkkkkkkkkkkk  ",
-        r"       DDDDDDDDD     ",
-        r"   AAAAH HhhHH HAAA  ",
-        r"  AAAAAHHHGGHHHAAAAA ",
-        r"  AAAAAHhhhhhhhHAAAA ",
-        r"  RRRRRHRRRRRRRHWWW  ",
-        r"   RRRRH H H H H     ",
-        r"     D D D   D D D   ",
-        r"    D  SSS   SSS  D  ",
+        r"          D          ",
+        r"        DDKDD        ",
+        r"    WWWWWWWWW        ",
+        r"   WWW  SSSSS        ",
+        r"       LLKSKLLL      ",
+        r"     MMKWLLLWKKMM    ",
+        r"    MKKLKKWKKLKKKM   ",
+        r"   LMKKLLLLLLLWWWW   ",
+        r"  D L WWWWWWWWW    W ",
+        r"    DDKKMKKKMKKD     ",
+        r"      MKM    MKM     ",
+        r"     MKM      MKM    ",
+        r"    WWW        WWW   ",
     ),
-    hand_col=16,
-    hand_row=6,
+    hand_col=18,
+    hand_row=7,
 )
 
 SAMURAI_GUARD = SamuraiPose(
     rows=(
-        r"       _.---._       ",
-        r"    .-'=======`-.    ",
-        r"  .'_____________\   ",
-        r"      |:::::::|      ",
-        r"   __/| /===\ |\__   ",
-        r"  /===|/||G||\|===\  ",
-        r"  |===\=======/===|  ",
-        r"   \~~|RRRRRRR|~~/   ",
-        r"     /| / | \ |\     ",
-        r"    / | |   | | \    ",
-        r"   /__|_|   |_|__\   ",
+        r"         _           ",
+        r"       _( )_         ",
+        r"     ~~|===|         ",
+        r"    ~~ \___/         ",
+        r"     __/ | \__       ",
+        r"    /  \___/  \      ",
+        r"   /|===\ /===|\     ",
+        r"  / |  ==+==  | \    ",
+        r"    | /=====\ |      ",
+        r"     / /   \ \       ",
+        r"    / /     \ \      ",
+        r"   /__|     |__\     ",
     ),
     color_rows=(
-        r"       KKKKKKK       ",
-        r"    KKKKKKKKKKKKK    ",
-        r"  kkkkkkkkkkkkkkkk   ",
-        r"      DDDDDDDDD      ",
-        r"   AAAH HhhHH HAAA   ",
-        r"  AAAAHHHGGHHHAAAAA  ",
-        r"  AAAAWWhhhhhWWAAAA  ",
-        r"   RRRHRRRRRRRHRRR   ",
-        r"     DH H H H HD     ",
-        r"    D D D   D D D    ",
-        r"   DDDSSS   SSSDDD   ",
+        r"         D           ",
+        r"       DDKDD         ",
+        r"     WWWWWWW         ",
+        r"    WW SSSSS         ",
+        r"     LLLKSKLLL       ",
+        r"    MKKWLLLWKKM      ",
+        r"   MLWWWWKWWWWLM     ",
+        r"  L MKKLLLLLKKM L    ",
+        r"    MKWWWWWWWKM      ",
+        r"     MKM   MKM       ",
+        r"    MKM     MKM      ",
+        r"   WWWW     WWWW     ",
     ),
-    hand_col=8,
+    hand_col=10,
     hand_row=6,
 )
 
 SAMURAI_TITLE_ART: Tuple[str, ...] = (
-    r"              _.---._                 /",
-    r"           .-'=======`-.             / ",
-    r"         .'_____________\           /  ",
-    r"            |  o   o  |            /   ",
-    r"         __/|  \===/  |\__        /    ",
-    r"        /===|/||[*]||\|===\      /     ",
-    r"        |===|=========|===|     /      ",
-    r"      ~~~\_ |RRRRRRRRR| _/====[*]      ",
-    r"       ~~~  | /  |  \ |   ====         ",
-    r"           /| |  |  | |\               ",
-    r"          / |_|  |  |_| \              ",
+    r"                 _                     /",
+    r"               _( )_                  / ",
+    r"           ~~~~|===|                 /  ",
+    r"          ~~~  \___/                /   ",
+    r"              _/ | \_              /    ",
+    r"            /` \___/ `\           /     ",
+    r"           /  |  \  |  \         /      ",
+    r"          /|  |==+==|  |\======(+)      ",
+    r"         / | /=======\ | \====          ",
+    r"           \/  /   \  \/                ",
+    r"             / /   \ \                  ",
+    r"            /_/     \_\                 ",
 )
 
 
 # ---------------------------------------------------------------------------
-# Crisp Pure-ASCII 3D World Sprites (enemies, shrines, pickups, Torii gate)
+# Strict Kurosawa Monochrome 3D World Sprites (Black, White & Silver Grayscale)
 # ---------------------------------------------------------------------------
+
+MONO_PALETTE: Dict[str, RGB] = {
+    "W": (248, 248, 248),  # Stark white
+    "S": (212, 212, 212),  # Bright silver
+    "L": (166, 166, 166),  # Light gray
+    "M": (118, 118, 118),  # Mid gray
+    "D": (72, 72, 72),     # Charcoal
+    "K": (46, 46, 46),     # Dark ink
+}
+
 
 def _make_sprite(
     rows: List[str],
     color_rows: List[str],
-    palette: Dict[str, RGB],
-    glow_keys: str = "",
+    glow_keys: str = "W",
     scale: float = 1.0,
     v_offset: float = 0.0,
 ) -> AsciiSprite:
     return AsciiSprite(
         rows=tuple(rows),
         color_rows=tuple(color_rows),
-        palette=palette,
+        palette=MONO_PALETTE,
         glow_keys=glow_keys,
         scale=scale,
         v_offset=v_offset,
@@ -239,109 +259,71 @@ def _make_sprite(
 def _build_ascii_sprites() -> Dict[str, AsciiSprite]:
     sp: Dict[str, AsciiSprite] = {}
 
-    sp["dummy"] = _make_sprite(
-        [
-            r"    .===.    ",
-            r"   |:::::|   ",
-            r"   |#####|   ",
-            r" ==|:::::|== ",
-            r"   |:::::|   ",
-            r"   |#####|   ",
-            r"    '==='    ",
-            r"     |||     ",
-            r"    /|||\    ",
-            r"   =======   ",
-        ],
-        [
-            r"    WWWWW    ",
-            r"   WSSSSSW   ",
-            r"   WRRRRRW   ",
-            r" WWWSSSSSWWW ",
-            r"   WSSSSSW   ",
-            r"   WRRRRRW   ",
-            r"    WWWWW    ",
-            r"     KKK     ",
-            r"    WWKWW    ",
-            r"   WWWWWWW   ",
-        ],
-        {"W": (146, 98, 54), "S": (222, 194, 122), "R": (214, 48, 50), "K": (104, 68, 36)},
-        scale=0.88,
-        v_offset=0.06,
-    )
-
+    # Real Human Rogue Ronin Duelist
     sp["ronin"] = _make_sprite(
         [
             r"    _.---._    ",
             r"  .'=======`.  ",
             r" /___________\ ",
-            r"   | o   o |  /",
+            r"   | *   * |  /",
             r"  /| /===\ | / ",
-            r" / ||  G  ||/  ",
+            r" / ||  +  ||/  ",
             r"   |=======|   ",
-            r"   |RRRRRRR|   ",
+            r"   |#######|   ",
             r"   | /   \ |   ",
             r"   |/     \|   ",
             r"  /_|     |_\  ",
         ],
         [
-            r"    KKKKKKK    ",
-            r"  KKKKKKKKKKK  ",
-            r" kkkkkkkkkkkkk ",
-            r"   D E   E D  S",
-            r"  BB BBBBB B S ",
-            r" B BB  G  BBS  ",
-            r"   BBBBBBBBB   ",
-            r"   RRRRRRRRR   ",
-            r"   B B   B B   ",
-            r"   B       B   ",
-            r"  DDD     DDD  ",
+            r"    SSSSSSS    ",
+            r"  LLLLLLLLLLL  ",
+            r" MMMMMMMMMMMMM ",
+            r"   D W   W D  W",
+            r"  MM LLLLL M W ",
+            r" M LL  W  LLW  ",
+            r"   SSSSSSSSS   ",
+            r"   MMMMMMMMM   ",
+            r"   M M   M M   ",
+            r"   M       M   ",
+            r"  WWW     WWW  ",
         ],
-        {
-            "K": (222, 192, 110),
-            "k": (166, 134, 64),
-            "D": (66, 68, 86),
-            "E": (255, 212, 86),
-            "B": (68, 98, 176),
-            "G": (244, 198, 64),
-            "R": (204, 42, 52),
-            "S": (235, 248, 255),
-        },
-        glow_keys="ES",
-        scale=0.95,
-        v_offset=0.03,
+        glow_keys="W",
+        scale=0.96,
+        v_offset=0.02,
     )
 
+    # Real Human Shadow Shinobi Assassin
     sp["ninja"] = _make_sprite(
         [
             r"    .-----.    ",
             r"   /#######\   ",
-            r"   |#o###o#|   ",
-            r"  ~RRRRRRRRR~~ ",
+            r"   |#*###*#|   ",
+            r"  ~=========~~ ",
             r" /|#########|\ ",
-            "/ |###RRR###| \\",
-            r"S |#########| S",
+            "/ |###===###| \\",
+            "/ |#########| \\",
             r"  |###   ###|  ",
             r"  /##     ##\  ",
             r" /__       __\ ",
         ],
         [
-            r"    NNNNNNN    ",
-            r"   NNNNNNNNN   ",
-            r"   NNENNNENN   ",
-            r"  RRRRRRRRRRRR ",
-            r" NNNNNNNNNNNNN ",
-            r"N NNNNRRRNNNN N",
-            r"S NNNNNNNNNNN S",
-            r"  NNN     NNN  ",
-            r"  NNN     NNN  ",
-            r" DDD       DDD ",
+            r"    DDDDDDD    ",
+            r"   DDDDDDDDD   ",
+            r"   DDWDDDWDD   ",
+            r"  LLLLLLLLLLLL ",
+            r" DDDDDDDDDDDDD ",
+            r"D DDDDLLLDDDD D",
+            r"W DDDDDDDDDDD W",
+            r"  DDD     DDD  ",
+            r"  DDD     DDD  ",
+            r" MMM       MMM ",
         ],
-        {"N": (76, 78, 108), "D": (54, 56, 78), "E": (255, 68, 76), "R": (222, 38, 56), "S": (224, 246, 255)},
-        glow_keys="ES",
-        scale=0.86,
-        v_offset=0.07,
+        glow_keys="W",
+        scale=0.88,
+        v_offset=0.06,
     )
 
+    # Oni Demon Warlord
     sp["oni"] = _make_sprite(
         [
             r" \           / ",
@@ -349,73 +331,65 @@ def _build_ascii_sprites() -> Dict[str, AsciiSprite]:
             r"   \/#####\/   ",
             r"   |#O###O#|   ",
             r"   |#VVVVV#|   ",
-            r" /\|GGGGGGG|/\ ",
+            r" /\|=======|/\ ",
             r"|##|##===##|##|",
-            r"|##|#######|##K",
-            r"   |##   ##|  K",
-            r"  /###   ###\ K",
+            r"|##|#######|##|",
+            r"   |##   ##|  |",
+            r"  /###   ###\ |",
             r" /===     ===\ ",
         ],
         [
-            r" H           H ",
-            r"  H  RRRRR  H  ",
-            r"   HRRRRRRRH   ",
-            r"   RREERRERR   ",
-            r"   RRWWWWWRR   ",
-            r" GGGGGGGRGGGGG ",
-            r"RRRRGGGGGGGRRRR",
-            r"RRRRRRRRRRRRRRK",
-            r"   RRR   RRR  K",
-            r"  RRRR   RRRR K",
+            r" W           W ",
+            r"  W  LLLLL  W  ",
+            r"   WMMMMMMMW   ",
+            r"   MMWWMMWMM   ",
+            r"   MMWWWWWMM   ",
+            r" SSSSSSSSMSSSS ",
+            r"MMMMSSSSSSSMMMM",
+            r"MMMMMMMMMMMMMMS",
+            r"   MMM   MMM  S",
+            r"  MMMM   MMMM S",
             r" DDDD     DDDD ",
         ],
-        {
-            "H": (246, 238, 210),
-            "R": (224, 48, 52),
-            "E": (255, 228, 68),
-            "W": (248, 244, 234),
-            "G": (236, 184, 56),
-            "D": (96, 46, 52),
-            "K": (166, 174, 190),
-        },
-        glow_keys="E",
+        glow_keys="W",
         scale=1.10,
         v_offset=-0.03,
     )
 
+    # Final Boss: Kurogane, Demon Shogun
     sp["shogun"] = _make_sprite(
         [
             r" \   .===.   / ",
-            r"  \ /GGGGGM\/  ",
+            r"  \ /#####\ /  ",
             r"   |#######|   ",
-            r"   |#V###V#|  *",
-            r" /\|GGGGGGG| / ",
-            r"|GG|##VVV##|/  ",
-            r"|OO|GGGGGGG|   ",
-            r"|OO|#RRRRR#|   ",
-            r"   |OO   OO|   ",
-            r"  /GGG   GGG\  ",
+            r"   |#O###O#|  /",
+            r" /\|=======| / ",
+            r"|##|##***##|/  ",
+            r"|##|=======|   ",
+            r"|##|#######|   ",
+            r"   |##   ##|   ",
+            r"  /###   ###\  ",
             r" /===     ===\ ",
         ],
         [
-            r" G   GGGGG   G ",
-            r"  G GGGGGGGG   ",
-            r"   OOOOOOOOO   ",
-            r"   OOVOOOVOO  V",
-            r" GGGGGGGGGGG V ",
-            r"GGGOOOVVVOOOV  ",
-            r"OOOGGGGGGGGO   ",
-            r"OOOORRRRRRRO   ",
-            r"   OOO   OOO   ",
-            r"  GGGG   GGGG  ",
-            r" OOOO     OOOO ",
+            r" W   WWWWW   W ",
+            r"  W SSSSSSS W  ",
+            r"   DDDDDDDDD   ",
+            r"   DDWDDDWDD  W",
+            r" SSSSSSSSSSS W ",
+            r"SSSDDDWWWDDDW  ",
+            r"DDDSSSSSSSSS   ",
+            r"DDDDMMMMMMMD   ",
+            r"   DDD   DDD   ",
+            r"  SSSS   SSSS  ",
+            r" DDDD     DDDD ",
         ],
-        {"G": (248, 206, 68), "O": (96, 76, 138), "V": (226, 108, 255), "R": (224, 42, 54)},
-        glow_keys="VG",
+        glow_keys="W",
         scale=1.24,
         v_offset=-0.07,
     )
 
+    # Sacred Forge Shrine Anvil (Monochrome stone & white-hot steel)
     sp["forge"] = _make_sprite(
         [
             r"     ( * )     ",
@@ -428,42 +402,42 @@ def _build_ascii_sprites() -> Dict[str, AsciiSprite]:
             r"  [=========]  ",
         ],
         [
-            r"     F Y F     ",
-            r"    F YYY F    ",
+            r"     L W L     ",
+            r"    L WWW L    ",
             r"   WWWWWWWWW   ",
-            r"  AAAAAAAAAAA  ",
-            r"    AAAAAAA    ",
-            r"     AAAAA     ",
-            r"   SSAAAAASS   ",
             r"  SSSSSSSSSSS  ",
+            r"    MMMMMMM    ",
+            r"     MMMMM     ",
+            r"   LLMMMMMLL   ",
+            r"  LLLLLLLLLLL  ",
         ],
-        {"F": (255, 112, 32), "Y": (255, 224, 72), "W": (255, 252, 220), "A": (152, 162, 182), "S": (146, 142, 156)},
-        glow_keys="FYW",
+        glow_keys="W",
         scale=0.72,
         v_offset=0.14,
     )
 
+    # Koban Chest
     sp["chest"] = _make_sprite(
         [
             r" .=========. ",
-            r"|====[G]====|",
+            r"|====[*]====|",
             r"|###=====###|",
             r"|###########|",
             r" '=========' ",
         ],
         [
-            r" GGGGGGGGGGG ",
-            r"GWWWWGGGWWWWG",
-            r"GWWWGGGGGWWWG",
-            r"GWWWWWWWWWWWG",
-            r" GGGGGGGGGGG ",
+            r" SSSSSSSSSSS ",
+            r"SDDDDWWWDDDDS",
+            r"SDDDSSSSSDDDS",
+            r"SDDDDDDDDDDDS",
+            r" SSSSSSSSSSS ",
         ],
-        {"G": (248, 206, 64), "W": (162, 92, 46)},
-        glow_keys="G",
+        glow_keys="W",
         scale=0.46,
         v_offset=0.27,
     )
 
+    # Spirit Orb
     sp["orb"] = _make_sprite(
         [
             r"   .-*-.   ",
@@ -473,18 +447,18 @@ def _build_ascii_sprites() -> Dict[str, AsciiSprite]:
             r"   '-*-'   ",
         ],
         [
-            r"   VVVVV   ",
-            r"  VCCCCCV  ",
-            r" VCCWWWCCV ",
-            r"  VCCCCCV  ",
-            r"   VVVVV   ",
+            r"   LLLLL   ",
+            r"  LSSSSSL  ",
+            r" LSSWWWSSL ",
+            r"  LSSSSSL  ",
+            r"   LLLLL   ",
         ],
-        {"V": (176, 98, 255), "C": (92, 236, 255), "W": (244, 255, 255)},
-        glow_keys="VCW",
+        glow_keys="WS",
         scale=0.44,
         v_offset=0.02,
     )
 
+    # Matcha Tea Bowl
     sp["tea"] = _make_sprite(
         [
             r"   ~   ~   ",
@@ -493,17 +467,17 @@ def _build_ascii_sprites() -> Dict[str, AsciiSprite]:
             r" \_______/ ",
         ],
         [
-            r"   S   S   ",
-            r" GGGGGGGGG ",
-            r"CGGGGGGGGGC",
-            r" CCCCCCCCC ",
+            r"   W   W   ",
+            r" SSSSSSSSS ",
+            r"LSSSSSSSSSL",
+            r" LLLLLLLLL ",
         ],
-        {"S": (224, 255, 232), "G": (86, 242, 118), "C": (196, 158, 116)},
-        glow_keys="GS",
+        glow_keys="W",
         scale=0.38,
         v_offset=0.31,
     )
 
+    # Sacred Seal
     sp["seal"] = _make_sprite(
         [
             r"   .---.   ",
@@ -513,18 +487,18 @@ def _build_ascii_sprites() -> Dict[str, AsciiSprite]:
             r"   '---'   ",
         ],
         [
-            r"   GGGGG   ",
-            r"  G EEEEE  ",
-            r" G EWWWE G ",
-            r"  G EEEEE  ",
-            r"   GGGGG   ",
+            r"   SSSSS   ",
+            r"  S WWWWW  ",
+            r" S WWWWW S ",
+            r"  S WWWWW  ",
+            r"   SSSSS   ",
         ],
-        {"G": (46, 198, 118), "E": (96, 255, 174), "W": (242, 255, 248)},
-        glow_keys="GEW",
+        glow_keys="W",
         scale=0.52,
         v_offset=0.04,
     )
 
+    # Torii Realm Gates (Monochrome arch — glowing stark white vortex when unlocked)
     sp["gate_locked"] = _make_sprite(
         [
             r"\===============/",
@@ -538,18 +512,17 @@ def _build_ascii_sprites() -> Dict[str, AsciiSprite]:
             r"  [==]     [==]  ",
         ],
         [
-            r"BBBBBBBBBBBBBBBBB",
-            r" TTTTTTTTTTTTTTT ",
-            r"   TT  GGG  TT   ",
-            r"  TTTTTTTTTTTTT  ",
-            r"   TT RRRRR TT   ",
-            r"   TT RRRRR TT   ",
-            r"   TT RRRRR TT   ",
-            r"   TT RRRRR TT   ",
-            r"  BBBB     BBBB  ",
+            r"DDDDDDDDDDDDDDDDD",
+            r" SSSSSSSSSSSSSSS ",
+            r"   SS  WWW  SS   ",
+            r"  SSSSSSSSSSSSS  ",
+            r"   SS MMMMM SS   ",
+            r"   SS MMMMM SS   ",
+            r"   SS MMMMM SS   ",
+            r"   SS MMMMM SS   ",
+            r"  DDDD     DDDD  ",
         ],
-        {"B": (96, 92, 112), "T": (228, 52, 46), "G": (248, 206, 68), "R": (255, 76, 68)},
-        glow_keys="RG",
+        glow_keys="W",
         scale=1.15,
         v_offset=-0.03,
     )
@@ -567,29 +540,22 @@ def _build_ascii_sprites() -> Dict[str, AsciiSprite]:
             r"  [==]     [==]  ",
         ],
         [
-            r"BBBBBBBBBBBBBBBBB",
-            r" TTTTTTTTTTTTTTT ",
-            r"   TT  GGG  TT   ",
-            r"  TTTTTTTTTTTTT  ",
-            r"   TT CCCCC TT   ",
-            r"   TT CWWWC TT   ",
-            r"   TT EWWEW TT   ",
-            r"   TT CCCCC TT   ",
-            r"  BBBB     BBBB  ",
+            r"DDDDDDDDDDDDDDDDD",
+            r" SSSSSSSSSSSSSSS ",
+            r"   SS  WWW  SS   ",
+            r"  SSSSSSSSSSSSS  ",
+            r"   SS WWWWW SS   ",
+            r"   SS WWWWW SS   ",
+            r"   SS WWWWW SS   ",
+            r"   SS WWWWW SS   ",
+            r"  DDDD     DDDD  ",
         ],
-        {
-            "B": (96, 92, 112),
-            "T": (236, 58, 48),
-            "G": (248, 212, 72),
-            "C": (76, 244, 255),
-            "E": (96, 255, 184),
-            "W": (244, 255, 255),
-        },
-        glow_keys="CEWG",
+        glow_keys="W",
         scale=1.18,
         v_offset=-0.04,
     )
 
+    # Spirit Wave 3D Projectile
     sp["spirit_wave"] = _make_sprite(
         [
             r"   ..---..   ",
@@ -599,14 +565,13 @@ def _build_ascii_sprites() -> Dict[str, AsciiSprite]:
             r"   ''---''   ",
         ],
         [
-            r"   GGGGGGG   ",
-            r"  G CCCCC G  ",
-            r" CCW*****WCC ",
-            r"  G CCCCC G  ",
-            r"   GGGGGGG   ",
+            r"   LLLLLLL   ",
+            r"  L SSSSS L  ",
+            r" SSWWWWWWWS  "[:13],
+            r"  L SSSSS L  ",
+            r"   LLLLLLL   ",
         ],
-        {"G": (92, 232, 255), "C": (182, 248, 255), "W": (255, 255, 255), "*": (255, 236, 126)},
-        glow_keys="GCW*",
+        glow_keys="WS",
         scale=0.58,
         v_offset=0.0,
     )

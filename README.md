@@ -1,19 +1,21 @@
 # KENSEI (Sword Saint)
 
 ```text
-  _  _______ _   _ ____  _____ ___                  _.---._                 /
- | |/ / ____| \ | / ___|| ____|_ _|              .-'=======`-.             /
- | ' /|  _| |  \| \___ \|  _|  | |             .'_____________\           /
- | . \| |___| |\  |___) | |___ | |                |  o   o  |            /
- |_|\_\_____|_| \_|____/|_____|___|            __/|  \===/  |\__        /
-                                              /===|/||[*]||\|===\      /
-   FULL-SCREEN 3D PURE-ASCII SAMURAI          |===|=========|===|     /
-      & CUSTOMIZABLE KATANA FORGE           ~~~\_ |RRRRRRRRR| _/====[*]
+  _  _______ _   _ ____  _____ ___                   _                     /
+ | |/ / ____| \ | / ___|| ____|_ _|                _( )_                  /
+ | ' /|  _| |  \| \___ \|  _|  | |             ~~~~|===|                 /
+ | . \| |___| |\  |___) | |___ | |            ~~~  \___/                /
+ |_|\_\_____|_| \_|____/|_____|___|               _/ | \_              /
+                                                /` \___/ `\           /
+   KUROSAWA NOIR BLACK & WHITE 3D ASCII        /  |  \  |  \         /
+   REAL HUMAN SAMURAI • BLOOD & STEEL         /|  |==+==|  |\======(+)
 ```
 
-**KENSEI** is a **full-screen, pure-ASCII 3D Samurai adventure and Katana Forge** that runs directly from terminal commands with **zero external dependencies**.
+**KENSEI** is a **full-screen, Kurosawa Noir Black & White pure-ASCII 3D Samurai adventure, Skill Tree RPG, and Katana Forge** launched directly from terminal commands with **zero external dependencies**.
 
-No colored pixel-block grids — every wall, moonlit sky, snow-capped Mt. Fuji silhouette, cherry blossom petal, enemy, shrine, and the **animated Samurai wielding your customized Katana** is rendered cleanly in **full-screen pure ASCII characters**, automatically adapting to your exact terminal window size and display resolution.
+- **Stark Black & White Monochrome World:** Every wall, stone flagstone, moonlit Mt. Fuji sky, shoji screen, warrior, and menu is pure black, white, and silver-gray ASCII.
+- **Only Blood, Spit & Clash Sparks Break the Monochrome:** Slice a Ronin and **vivid crimson blood sprays across the screen**, **spit/sweat droplets** fly, **molten sparks** erupt on Perfect Parries, **persistent red blood pools** stain the black-and-white 3D floor, and **crimson blood drips from your white katana edge** until you perform **`[T]` Chiburi** (ritual blood-flick) to fling the blood onto the floor and recover `+12 Ki`!
+- **Real Playable Human Samurai (No Decoys):** Control a living, breathing human Samurai warrior (topknot, streaming headband, leaning into strafes/turns, striding into combat, recoiling when cut) facing real hostile Ronin, Shadow Ninjas, Oni, and the Demon Shogun—zero static training dummies!
 
 ---
 
@@ -83,7 +85,7 @@ KENSEI dynamically detects your terminal's live resolution (including live windo
 | `4` | **Skill `[4]` Shadow Step** — Smoke-vanish cloak (+45% speed, stealth, next slash = 2× Ambush Crit!) (24 Ki) |
 | `5` | **Skill `[5]` Dragon Tempest (ULT)** — Screen-shaking elemental storm blasting & stunning all visible foes (60 Ki) |
 | `G` | **Guard & Perfect Parry** (blocks 80% DMG; timed parry reflects damage, stuns foe, +25 Koban +30 Ki) |
-| `T` | **Flourish & Inspect Blade** (Samurai extends your customized Katana across screen) |
+| `T` | **Chiburi (Blood-Flick) / Inspect** — Flicks crimson blood off your katana onto the floor (`+12 Ki`) |
 | `U` or `Tab` | Open **Katana Forge & Customization Menu** (20% discount & full heal near Forge Shrines `F`) |
 | `K` | Open **Bushido Skill Dojo / Skill Tree** (spend Skill Points on Active Arts & Passive Disciplines) |
 | `V` | Toggle **Camera View** (`3rd`-Person Visible Samurai ↔ `1st`-Person Blade Close-Up) |
