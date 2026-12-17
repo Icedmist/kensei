@@ -16,9 +16,11 @@ jobs:
           python-version: "3.12"
       - name: Run unit and integration tests
         run: python3 -m unittest discover -s tests -v
-      - name: Verify kensei CLI commands
+      - name: Verify kensei CLI commands and quality presets
         run: |
           python3 play.py --version
           python3 play.py realms > /dev/null
           python3 play.py katana > /dev/null
-          python3 play.py preview --width 80 --height 24 > /dev/null
+          python3 play.py preview --quality low --width 80 --height 24 > /dev/null
+          python3 play.py preview --quality high --width 120 --height 36 > /dev/null
+          python3 play.py preview --quality ultra --width 160 --height 44 > /dev/null
