@@ -1,6 +1,8 @@
 """Comprehensive test suite for KATANA TERMINAL 3D."""
 
 from collections import deque
+import contextlib
+import io
 import math
 import os
 import sys
@@ -19,6 +21,7 @@ from katana3d.katana import (
     TSUBA_STYLES,
     TSUKA_WRAPS,
 )
+from katana3d.play import format_katana_card, format_realms_guide, main as cli_main
 from katana3d.realms import REALMS
 from katana3d.renderer import HDRenderer
 
@@ -248,7 +251,7 @@ class TestKatanaTerminal3D(unittest.TestCase):
         asc = HDRenderer(ascii_mode=True)
 
         # Title screen
-        self.assertIn("KATANA", hd.render_title_screen(100, 30))
+        self.assertIn("SWORD SAINT", hd.render_title_screen(100, 30))
 
         # Render across all steels, auras, tsubas, and stances
         for i in range(len(BLADE_STEELS)):
@@ -282,7 +285,33 @@ class TestKatanaTerminal3D(unittest.TestCase):
         self.assertIn("GAME OVER", hd.render_frame(engine, 96, 28))
         engine.game_over = False
         engine.victory = True
-        self.assertIn("VICTORY", hd.render_frame(engine, 96, 28))
+        self.assertIn("SWORD SAINT", hd.render_frame(engine, 96, 28))
+
+    def test_kensei_cli_subcommands(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["KENSEI_SAVE_PATH"] = os.path.join(tmp, "katana.json")
+            try:
+                k = KatanaConfig(name="Raikiri", steel_id="obsidian", aura_id="lightning")
+                k.save_to_file(os.environ["KENSEI_SAVE_PATH"])
+
+                card = format_katana_card(k, width=86)
+                self.assertIn("RAIKIRI", card)
+                self.assertIn("Obsidian Nightblade", card)
+                self.assertIn("\u2580", card)
+
+                guide = format_realms_guide()
+                self.assertIn("SAKURA COURTYARD", guide)
+                self.assertIn("OBSIDIAN KEEP", guide)
+
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    self.assertEqual(cli_main(["katana"]), 0)
+                    self.assertEqual(cli_main(["realms"]), 0)
+                    self.assertEqual(cli_main(["preview", "--width", "76", "--height", "22"]), 0)
+                    self.assertEqual(cli_main(["reset"]), 0)
+                self.assertFalse(os.path.exists(os.environ["KENSEI_SAVE_PATH"]))
+            finally:
+                os.environ.pop("KENSEI_SAVE_PATH", None)
 
 
 if __name__ == "__main__":
