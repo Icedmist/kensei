@@ -1,4 +1,10 @@
-"""KENSEI Full-Screen Pure-ASCII 3D Renderer with Animated Samurai, Auto-Scaling & Quality Switching."""
+"""KENSEI Kurosawa Noir Black & White Full-Screen Pure-ASCII 3D Renderer.
+
+Strictly monochrome black, white, and silver-gray ASCII throughout the world,
+Samurai, enemies, skies, and UI — reserving color EXCLUSIVELY for visceral
+combat accents: crimson blood (sprays, 3D floor pools, bloody katana, wounds),
+spit/sweat droplets, and brief steel clash sparks.
+"""
 
 import math
 from typing import List, Optional, Tuple
@@ -29,7 +35,12 @@ RGB = Tuple[int, int, int]
 
 QUALITY_MODES = ("auto", "low", "medium", "high", "ultra")
 
-# Pure ASCII density ramps (strictly printable 7-bit ASCII 0x20..0x7E)
+# Exclusive visceral combat accent colors (ONLY non-grayscale colors allowed!)
+BLOOD_BRIGHT: RGB = (228, 22, 32)
+BLOOD_DARK: RGB = (146, 12, 20)
+SPIT_RGB: RGB = (188, 226, 236)
+SPARK_RGB: RGB = (255, 192, 68)
+
 RAMP_STANDARD = " .:-=+*#%@"
 RAMP_ULTRA = " .'`^\",:;!i~+_-?][}{1)(|/tfjrxnuvcz*#MW&8%B@$"
 
@@ -37,11 +48,20 @@ SKY_STARS: List[Tuple[float, float, int, str]] = [
     (
         ((i * 1.6180339) % 1.0) * 2.0 * math.pi,
         0.05 + ((i * 0.37) % 0.60),
-        175 + (i * 23) % 80,
+        170 + (i * 23) % 85,
         "*" if i % 5 == 0 else ("+" if i % 3 == 0 else "."),
     )
     for i in range(56)
 ]
+
+
+def _gray(v: float) -> RGB:
+    g = 255 if v > 255 else (0 if v < 0 else int(v))
+    return (g, g, g)
+
+
+def _luma(c: RGB) -> float:
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
 
 
 def _lerp_rgb(a: RGB, b: RGB, t: float) -> RGB:
@@ -57,27 +77,11 @@ def _lerp_rgb(a: RGB, b: RGB, t: float) -> RGB:
     )
 
 
-def _scale_rgb(c: RGB, factor: float) -> RGB:
-    return (
-        max(0, min(255, int(c[0] * factor))),
-        max(0, min(255, int(c[1] * factor))),
-        max(0, min(255, int(c[2] * factor))),
-    )
-
-
-def _clamp_rgb(r: float, g: float, b: float) -> RGB:
-    return (
-        255 if r > 255 else (0 if r < 0 else int(r)),
-        255 if g > 255 else (0 if g < 0 else int(g)),
-        255 if b > 255 else (0 if b < 0 else int(b)),
-    )
-
-
 def _wall_ascii_char(tile: str, tx: int, ty: int, lum: float, ultra: bool) -> str:
-    """Pick an expressive architectural pure-ASCII glyph for each Japanese wall material."""
+    """Expressive architectural pure-ASCII glyphs for Japanese feudal architecture."""
     if lum < 0.06:
         return " "
-    if tile == "S":  # Shoji rice paper screen with wooden kumiko lattice
+    if tile == "S":
         if ty >= 50:
             return "=" if ty == 50 else ("|" if tx % 16 == 0 else "#")
         if tx <= 2 or tx >= 61 or ty <= 2:
@@ -89,7 +93,7 @@ def _wall_ascii_char(tile: str, tx: int, ty: int, lum: float, ultra: bool) -> st
         if ty % 12 == 0:
             return "-"
         return ":" if lum > 0.55 else "."
-    if tile == "B":  # Lush Bamboo Grove
+    if tile == "B":
         if ty < 18 and ((tx + ty * 2) % 19 in (0, 1, 2)):
             return "/" if (tx % 2 == 0) else "\\"
         sx = tx % 16
@@ -99,7 +103,7 @@ def _wall_ascii_char(tile: str, tx: int, ty: int, lum: float, ultra: bool) -> st
         if node_y == 0:
             return "="
         return "|" if lum > 0.38 else "!"
-    if tile == "T":  # Vermilion Torii Lacquer Pillar with Gold Mon Crest
+    if tile == "T":
         if ty <= 5 or ty >= 59:
             return "="
         if ty in (8, 9, 10) or ty in (54, 55):
@@ -110,14 +114,13 @@ def _wall_ascii_char(tile: str, tx: int, ty: int, lum: float, ultra: bool) -> st
         if tx <= 5 or tx >= 58:
             return "|"
         return "H" if lum > 0.62 else ("#" if lum > 0.35 else ":")
-    if tile == "O":  # Obsidian Shogun Keep with glowing arcane runes
+    if tile == "O":
         dist = math.hypot(tx - 32, ty - 32)
         if 11.5 <= dist <= 13.5:
             return "*" if (tx + ty) % 2 == 0 else "@"
         if (ty % 16 == 0) or ((tx + (ty // 16) * 10) % 24 == 0):
             return "_" if ty % 16 == 0 else "|"
         return "%" if lum > 0.45 else (":" if lum > 0.22 else ".")
-    # '#' Castle Stone Masonry
     brick_row = ty // 12
     by = ty % 12
     bx = (tx + (brick_row % 2) * 12) % 24
@@ -131,10 +134,9 @@ def _wall_ascii_char(tile: str, tx: int, ty: int, lum: float, ultra: bool) -> st
 
 
 class AsciiRenderer:
-    """Full-screen pure-ASCII 3D renderer with auto-resolution adaptation and quality switching."""
+    """Full-screen Kurosawa Noir Black & White pure-ASCII 3D renderer."""
 
     def __init__(self, quality: str = "auto", ascii_mode: bool = True) -> None:
-        # `ascii_mode` kept for backward-compatibility; KENSEI now defaults to pure full-screen ASCII!
         self.quality_setting: str = quality if quality in QUALITY_MODES else "auto"
         self.ascii_mode: bool = True
         self.last_fps: float = 30.0
@@ -167,7 +169,6 @@ class AsciiRenderer:
         return q
 
     def render_frame(self, engine: SamuraiEngine, term_cols: int, term_rows: int) -> str:
-        # True FULL-SCREEN auto-adaptation (no artificial 136x38 cap!)
         width = max(48, term_cols)
         compact_hud = term_rows < 20 or width < 72
         hud_rows = 2 if compact_hud else 4
@@ -186,24 +187,22 @@ class AsciiRenderer:
         is_ultra = qual == "ultra"
 
         chars: List[List[str]] = [[" "] * width for _ in range(view_rows)]
-        colors: List[List[RGB]] = [[(18, 20, 28)] * width for _ in range(view_rows)]
+        colors: List[List[RGB]] = [[(20, 20, 20)] * width for _ in range(view_rows)]
         z_buffer: List[float] = [999.0] * width
         wall_tops: List[int] = [view_rows] * width
         wall_bots: List[int] = [0] * width
 
         realm = engine.realm_def
         player = engine.player
-        # Adaptive FOV widens gracefully on ultrawide monitors
         aspect_ratio = width / max(1.0, view_rows * 2.0)
         fov = min(math.pi * 0.52, max(math.pi / 3.2, engine.FOV * (0.86 + 0.16 * min(2.4, aspect_ratio))))
-        half_fov = fov * 0.5
 
         bob_y = int(round(math.sin(player.walk_bob) * 0.65)) if engine.is_moving else 0
         horizon = max(3, min(view_rows - 4, (view_rows // 2) + bob_y))
-        fog_rgb = realm.fog_rgb
-        lantern_boost = 0.48 if player.lantern_on else 0.0
+        fog_v = realm.fog_rgb[0]
+        lantern_boost = 0.52 if player.lantern_on else 0.0
 
-        # 1. Raycast 3D Textured ASCII Walls
+        # 1. Raycast Stark Monochrome 3D ASCII Walls
         col_step = 2 if is_low else 1
         for col in range(0, width, col_step):
             cam_x = (col / width) - 0.5
@@ -220,16 +219,14 @@ class AsciiRenderer:
             tex = WALL_TEXTURES.get(hit.tile, WALL_TEXTURES["#"])
             tx = int(hit.wall_u * TEX_SIZE) & (TEX_SIZE - 1)
             fog_t = min(0.90, (perp_dist / 16.5) ** 1.2)
-            lantern_light = max(0.0, 1.0 - perp_dist / 9.2) * lantern_boost
-            shade = min(1.25, realm.ambient + lantern_light)
+            lantern_light = max(0.0, 1.0 - perp_dist / 9.5) * lantern_boost
+            shade = min(1.30, realm.ambient + lantern_light)
             if hit.side == 1:
-                shade *= 0.78
+                shade *= 0.72  # Strong noir contrast between perpendicular wall faces
 
-            warm = max(0.0, 1.0 - perp_dist / 5.8) * (0.18 if player.lantern_on else 0.0)
             wall_top_exact = horizon - wall_h // 2
             inv_wh = TEX_SIZE / max(1, wall_h)
             inv_f = 1.0 - fog_t
-            fr0, fr1, fr2 = fog_rgb[0] * fog_t, fog_rgb[1] * fog_t, fog_rgb[2] * fog_t
 
             target_cols = (col, col + 1) if (col_step == 2 and col + 1 < width) else (col,)
             for tc_idx in target_cols:
@@ -244,12 +241,11 @@ class AsciiRenderer:
                         ty = TEX_SIZE - 1
                     elif ty < 0:
                         ty = 0
-                    tcol = tex[ty][tx]
-                    r = (tcol[0] * shade + warm * 68) * inv_f + fr0
-                    g = (tcol[1] * shade + warm * 34) * inv_f + fr1
-                    b = (tcol[2] * shade) * inv_f + fr2
-                    rgb = _clamp_rgb(r, g, b)
-                    lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255.0
+                    raw_luma = _luma(tex[ty][tx])
+                    # High-contrast noir curve
+                    v = raw_luma * shade * inv_f + fog_v * fog_t
+                    rgb = _gray(v)
+                    lum = rgb[0] / 255.0
 
                     if is_low:
                         idx = min(len(RAMP_STANDARD) - 1, max(0, int(lum * len(RAMP_STANDARD))))
@@ -261,21 +257,23 @@ class AsciiRenderer:
                         chars[y][tc_idx] = ch
                         colors[y][tc_idx] = rgb
 
-        # 2. Render ASCII Floor (Perspective Textured in HIGH/ULTRA, Depth Lines in LOW/MEDIUM)
-        if is_high_or_ultra:
-            self._draw_textured_ascii_floor(engine, chars, colors, wall_bots, width, view_rows, horizon, fov, is_ultra)
+        # 2. Monochrome ASCII Floor + Persistent 3D Crimson Blood Pools!
+        if is_high_or_ultra or engine.blood_stains:
+            self._draw_textured_noir_floor(
+                engine, chars, colors, wall_bots, width, view_rows, horizon, fov, is_ultra, is_high_or_ultra
+            )
         else:
-            self._draw_fast_ascii_floor(engine, chars, colors, wall_bots, width, view_rows, horizon)
+            self._draw_fast_noir_floor(engine, chars, colors, wall_bots, width, view_rows, horizon)
 
-        # 3. Render Moonlit ASCII Sky (Stars, Moon, Mt. Fuji Silhouette & Drifting Petals)
-        self._draw_ascii_sky(engine, chars, colors, wall_tops, width, view_rows, horizon, fov, qual)
+        # 3. Stark Black & White Moonlit Sky (Stars, Moon, Mt. Fuji Silhouette & Drifting Ash)
+        self._draw_noir_sky(engine, chars, colors, wall_tops, width, view_rows, horizon, fov, qual)
 
-        # 4. Render Depth-Sorted Z-Buffered Pure-ASCII World Sprites
+        # 4. Depth-Sorted Monochrome 3D Sprites (crimson wounds when sliced!)
         self._draw_world_sprites(engine, chars, colors, z_buffer, width, view_rows, horizon, fov)
 
-        # 5. Active Skill Visual Effects: Dash, Whirlwind Cyclone, Shadow Cloak, Dragon Tempest & Slash Arc
+        # 5. Active Skill Monochrome VFX & Slash Arcs
         if engine.dash_timer > 0.0:
-            self._draw_dash_speedlines(engine, chars, colors, width, view_rows)
+            self._draw_dash_speedlines(chars, colors, width, view_rows)
         if engine.whirlwind_timer > 0.0:
             self._draw_whirlwind_effect(engine, chars, colors, width, view_rows)
         if engine.shadow_cloak_timer > 0.0:
@@ -284,23 +282,24 @@ class AsciiRenderer:
             self._draw_dragon_tempest_effect(engine, chars, colors, width, view_rows)
         if engine.swing_timer > 0.0:
             self._draw_slash_arc(engine, chars, colors, width, view_rows, is_ultra)
-        if engine.hit_flash > 0.0:
-            self._draw_hit_sparks(engine, chars, colors, width, view_rows)
 
-        # 6. Render Visible Animated Samurai + Customized ASCII Katana! (3rd-Person default or 1st-Person)
+        # 6. Real Playable Human Samurai + Customized Monochrome Katana (with Crimson Blood Edge!)
         if engine.camera_mode == "3rd":
             self._draw_third_person_samurai(engine, chars, colors, width, view_rows, is_ultra)
         else:
             self._draw_first_person_katana(engine, chars, colors, width, view_rows, is_ultra)
 
-        # 7. Boss HP Banner, Reticle & Screen Border Flash
+        # 7. Visceral Combat Particles: Crimson Blood Spray, Spit Droplets & Clash Sparks!
+        self._draw_combat_particles(engine, chars, colors, width, view_rows)
+
+        # 8. Boss Bar, Reticle & Crimson Wound Border Flash
         self._draw_overlays(engine, chars, colors, width, view_rows)
 
-        # 8. Adaptive ASCII Minimap (auto-scales or hides on very narrow terminals)
+        # 9. Monochrome ASCII Minimap
         if engine.show_minimap and width >= 58 and view_rows >= 14:
-            self._draw_ascii_minimap(engine, chars, colors, width, view_rows)
+            self._draw_noir_minimap(engine, chars, colors, width, view_rows)
 
-        # 9. Serialize pure-ASCII viewport (foreground TrueColor ONLY — zero background grid fill!)
+        # 10. Serialize pure-ASCII viewport (foreground TrueColor ONLY — zero background grid fill!)
         output_lines: List[str] = []
         for y in range(view_rows):
             row_c = chars[y]
@@ -320,11 +319,11 @@ class AsciiRenderer:
             parts.append("\x1b[0m")
             output_lines.append("".join(parts))
 
-        # 10. Append Adaptive HUD
+        # 11. Append Noir HUD
         output_lines.extend(self._render_hud(engine, width, compact=compact_hud, active_qual=qual))
         return "\x1b[H" + "\n".join(output_lines)
 
-    def _draw_fast_ascii_floor(
+    def _draw_fast_noir_floor(
         self,
         engine: SamuraiEngine,
         chars: List[List[str]],
@@ -334,13 +333,11 @@ class AsciiRenderer:
         view_rows: int,
         horizon: int,
     ) -> None:
-        flr_near = engine.realm_def.floor_near
-        flr_far = engine.realm_def.floor_far
         span = max(1, view_rows - horizon)
         for y in range(horizon + 1, view_rows):
             ratio = (y - horizon) / span
             ch = "=" if ratio > 0.72 else ("-" if ratio > 0.45 else (":" if ratio > 0.22 else "."))
-            col = _lerp_rgb(flr_far, flr_near, ratio)
+            col = _gray(28 + ratio * 116)
             row_c = chars[y]
             row_col = colors[y]
             for x in range(width):
@@ -348,7 +345,7 @@ class AsciiRenderer:
                     row_c[x] = ch
                     row_col[x] = col
 
-    def _draw_textured_ascii_floor(
+    def _draw_textured_noir_floor(
         self,
         engine: SamuraiEngine,
         chars: List[List[str]],
@@ -359,12 +356,15 @@ class AsciiRenderer:
         horizon: int,
         fov: float,
         is_ultra: bool,
+        detailed_floor: bool,
     ) -> None:
+        """Perspective-correct monochrome floor tiles stained with persistent 3D crimson blood pools!"""
         player = engine.player
         realm = engine.realm_def
-        fog_rgb = realm.fog_rgb
+        fog_v = realm.fog_rgb[0]
         ftex = FLOOR_TEXTURES[engine.realm_index % len(FLOOR_TEXTURES)]
         fmask = FLOOR_TEX_SIZE - 1
+        stains = engine.blood_stains
 
         half_fov = fov * 0.5
         lx, ly = math.cos(player.angle - half_fov), math.sin(player.angle - half_fov)
@@ -382,9 +382,8 @@ class AsciiRenderer:
             row_dist = proj_z / p
             fog_t = min(0.92, (row_dist / 13.0) ** 1.15)
             inv_f = 1.0 - fog_t
-            fr0, fr1, fr2 = fog_rgb[0] * fog_t, fog_rgb[1] * fog_t, fog_rgb[2] * fog_t
-            lantern = (max(0.0, 1.0 - row_dist / 7.5) * 0.48) if lantern_on else 0.0
-            shade = min(1.2, ambient + lantern)
+            lantern = (max(0.0, 1.0 - row_dist / 7.5) * 0.50) if lantern_on else 0.0
+            shade = min(1.25, ambient + lantern)
 
             step_x = row_dist * dx_ray / width
             step_y = row_dist * dy_ray / width
@@ -395,31 +394,41 @@ class AsciiRenderer:
             row_col = colors[y]
             for x in range(width):
                 if y > wall_bots[x]:
-                    tx = int(fx * FLOOR_TEX_SIZE) & fmask
-                    ty = int(fy * FLOOR_TEX_SIZE) & fmask
-                    tc = ftex[ty][tx]
-                    rgb = _clamp_rgb(
-                        tc[0] * shade * inv_f + fr0,
-                        tc[1] * shade * inv_f + fr1,
-                        tc[2] * shade * inv_f + fr2,
-                    )
-                    # Expressive ASCII floor tiles (flagstones, petals, planks, runes)
-                    if tc[0] > 210 and tc[2] > 165:
-                        ch = "*"  # Fallen cherry blossom petal!
-                    elif (tx % 16 == 0) or (ty % 16 == 0):
-                        ch = "+" if (tx % 16 == 0 and ty % 16 == 0) else ("-" if ty % 16 == 0 else "|")
-                    elif row_dist < 3.2:
-                        ch = "," if is_ultra and (tx + ty) % 3 == 0 else ":"
-                    elif row_dist < 6.5:
-                        ch = "."
+                    # Check if this 3D floor spot is stained with crimson blood!
+                    blood_hit = False
+                    if stains and row_dist < 11.0:
+                        for st in stains:
+                            ddx = fx - st.x
+                            ddy = fy - st.y
+                            if ddx * ddx + ddy * ddy <= st.radius * st.radius:
+                                blood_hit = True
+                                break
+                    if blood_hit:
+                        row_c[x] = "#" if row_dist < 3.5 else ("~" if (x + y) % 2 == 0 else ".")
+                        row_col[x] = _lerp_rgb(BLOOD_BRIGHT, BLOOD_DARK, min(1.0, row_dist / 8.5))
+                    elif detailed_floor:
+                        tx = int(fx * FLOOR_TEX_SIZE) & fmask
+                        ty = int(fy * FLOOR_TEX_SIZE) & fmask
+                        v = _luma(ftex[ty][tx]) * shade * inv_f + fog_v * fog_t
+                        rgb = _gray(v)
+                        if (tx % 16 == 0) or (ty % 16 == 0):
+                            ch = "+" if (tx % 16 == 0 and ty % 16 == 0) else ("-" if ty % 16 == 0 else "|")
+                        elif row_dist < 3.2:
+                            ch = "," if is_ultra and (tx + ty) % 3 == 0 else ":"
+                        elif row_dist < 6.5:
+                            ch = "."
+                        else:
+                            ch = "." if (x + y) % 2 == 0 else " "
+                        row_c[x] = ch
+                        row_col[x] = rgb
                     else:
-                        ch = "." if (x + y) % 2 == 0 else " "
-                    row_c[x] = ch
-                    row_col[x] = rgb
+                        ratio = p / max(1, view_rows - horizon)
+                        row_c[x] = "-" if ratio > 0.45 else (":" if ratio > 0.22 else ".")
+                        row_col[x] = _gray(28 + ratio * 116)
                 fx += step_x
                 fy += step_y
 
-    def _draw_ascii_sky(
+    def _draw_noir_sky(
         self,
         engine: SamuraiEngine,
         chars: List[List[str]],
@@ -436,7 +445,6 @@ class AsciiRenderer:
         half_fov = fov * 0.5
         t_now = engine.elapsed_time
 
-        # A. Twinkling ASCII Stars
         star_limit = 16 if qual == "low" else (32 if qual == "medium" else len(SKY_STARS))
         for az, elev, bright, glyph in SKY_STARS[:star_limit]:
             ang = normalize_angle(az - player.angle)
@@ -448,17 +456,16 @@ class AsciiRenderer:
                 twinkle = 0.70 + 0.30 * math.sin(t_now * 3.0 + az * 5.0)
                 v = int(bright * twinkle)
                 chars[sy][sx] = glyph
-                colors[sy][sx] = (v, v, min(255, v + 28))
+                colors[sy][sx] = _gray(v)
 
-        # B. Snow-Capped Mt. Fuji ASCII Silhouette (Medium/High/Ultra)
         if qual != "low":
             fuji_ang = normalize_angle(0.45 - player.angle)
             if abs(fuji_ang) < half_fov + 0.65:
                 fuji_cx = int((0.5 + fuji_ang / fov) * width)
                 fuji_hw = max(12, int(width * 0.30))
                 fuji_h = max(4, int(horizon * 0.58))
-                base_col = _lerp_rgb(realm.sky_horizon, (96, 108, 152), 0.55)
-                snow_col = (232, 240, 255)
+                base_col = _gray(92)
+                snow_col = _gray(244)
                 for dx in range(-fuji_hw, fuji_hw + 1):
                     x = fuji_cx + dx
                     if not (0 <= x < width):
@@ -479,7 +486,6 @@ class AsciiRenderer:
                             chars[y][x] = ":" if (x + y) % 2 == 0 else "."
                             colors[y][x] = base_col
 
-        # C. Crisp ASCII Full Moon
         moon_ang = normalize_angle(0.85 - player.angle)
         if abs(moon_ang) < half_fov + 0.25:
             mcx = int((0.5 + moon_ang / fov) * width)
@@ -491,7 +497,7 @@ class AsciiRenderer:
                 " \\ o O / ",
                 "  '---'  ",
             )
-            m_col = (252, 246, 218)
+            m_col = _gray(252)
             for ry, line in enumerate(moon_art):
                 y = mcy - 2 + ry
                 if not (0 <= y < horizon):
@@ -504,10 +510,9 @@ class AsciiRenderer:
                         chars[y][x] = ch
                         colors[y][x] = m_col
 
-        # D. Drifting Cherry Blossom Petals / Pagoda Embers
         if realm.petals and qual != "low":
             count = 14 if qual == "medium" else (24 if qual == "high" else 36)
-            pcol = realm.petal_rgb
+            pcol = _gray(205)
             for i in range(count):
                 px = int((i * 23.7 + t_now * (5.5 + (i % 3) * 2.0)) % width)
                 py = int((i * 7.3 + t_now * (2.2 + (i % 4) * 0.7) + math.sin(t_now * 2.0 + i) * 1.5) % max(3, horizon))
@@ -528,52 +533,43 @@ class AsciiRenderer:
     ) -> None:
         player = engine.player
         half_fov = fov * 0.5
-        fog_rgb = engine.realm_def.fog_rgb
+        fog_v = engine.realm_def.fog_rgb[0]
         t_now = engine.elapsed_time
 
-        items: List[Tuple[float, float, float, AsciiSprite, float, bool, Optional[RGB], Optional[float], str]] = []
+        items: List[Tuple[float, float, float, AsciiSprite, float, bool, Optional[float]]] = []
 
         for e in engine.enemies:
             if not e.alive:
                 continue
             dist = math.hypot(e.x - player.x, e.y - player.y)
-            bob = 0.0 if e.passive else math.sin(e.bob_phase) * 0.02
-            tint: Optional[RGB] = None
-            if e.burn_timer > 0.0:
-                tint = (255, 118, 36)
-            elif e.slow_timer > 0.0:
-                tint = (96, 228, 255)
-            elif e.stun_timer > 0.0:
-                tint = (255, 242, 86)
+            bob = math.sin(e.bob_phase) * 0.02
             hp_ratio = (e.hp / e.max_hp) if e.hp < e.max_hp else None
-            items.append((dist, e.x, e.y, ASCII_SPRITES[e.kind], bob, e.hurt_timer > 0.0, tint, hp_ratio, e.name))
+            items.append((dist, e.x, e.y, ASCII_SPRITES[e.kind], bob, e.hurt_timer > 0.0, hp_ratio))
 
         for p in engine.props:
             if p.collected:
                 continue
             dist = math.hypot(p.x - player.x, p.y - player.y)
             bob = math.sin(t_now * 3.8 + p.x) * (0.04 if p.kind in ("orb", "seal") else 0.0)
-            items.append((dist, p.x, p.y, ASCII_SPRITES[p.kind], bob, False, None, None, ""))
+            items.append((dist, p.x, p.y, ASCII_SPRITES[p.kind], bob, False, None))
 
-        # Flying 3D Spirit Wave Projectiles ([3])
-        aura_col = engine.katana.aura.slash_trail_rgb
         for proj in engine.projectiles:
             if not proj.alive:
                 continue
             dist = math.hypot(proj.x - player.x, proj.y - player.y)
-            items.append((dist, proj.x, proj.y, ASCII_SPRITES["spirit_wave"], 0.0, False, aura_col, None, ""))
+            items.append((dist, proj.x, proj.y, ASCII_SPRITES["spirit_wave"], 0.0, False, None))
 
         gx, gy = engine.gate_pos
         gate_dist = math.hypot(gx - player.x, gy - player.y)
         boss_alive = any(e.alive and e.kind == "shogun" for e in engine.enemies)
         unlocked = player.has_seal and not boss_alive
         items.append(
-            (gate_dist, gx, gy, ASCII_SPRITES["gate_unlocked" if unlocked else "gate_locked"], 0.0, False, None, None, "")
+            (gate_dist, gx, gy, ASCII_SPRITES["gate_unlocked" if unlocked else "gate_locked"], 0.0, False, None)
         )
 
         items.sort(key=lambda it: it[0], reverse=True)
 
-        for dist, sx, sy, sp, extra_bob, is_hurt, status_tint, hp_ratio, label in items:
+        for dist, sx, sy, sp, extra_bob, is_hurt, hp_ratio in items:
             if dist < 0.28 or dist > 18.0:
                 continue
             dx = sx - player.x
@@ -599,7 +595,7 @@ class AsciiRenderer:
             right = left + sp_w
 
             fog_t = min(0.82, (perp_dist / 15.5) ** 1.3)
-            shade = min(1.20, engine.realm_def.ambient + (0.42 if player.lantern_on and perp_dist < 9.0 else 0.0))
+            shade = min(1.22, engine.realm_def.ambient + (0.45 if player.lantern_on and perp_dist < 9.0 else 0.0))
 
             c0 = max(0, left)
             c1 = min(width - 1, right - 1)
@@ -616,21 +612,25 @@ class AsciiRenderer:
                     if ch == " ":
                         continue
                     ckey = sp.color_rows[ty][tx]
-                    base_rgb = sp.palette.get(ckey, (215, 220, 232))
+                    base_rgb = sp.palette.get(ckey, (212, 212, 212))
                     if is_hurt:
-                        chars[row][col] = "@" if ch not in ("|", "/", "\\") else ch
-                        colors[row][col] = (255, 245, 240)
+                        # Crimson blood-slash flash right across the cut enemy!
+                        chars[row][col] = "/" if (row + col) % 3 == 0 else ch
+                        colors[row][col] = BLOOD_BRIGHT
                     elif ckey in sp.glow_keys:
                         chars[row][col] = ch
-                        colors[row][col] = base_rgb
+                        colors[row][col] = _gray(base_rgb[0])
                     else:
-                        lit = _scale_rgb(base_rgb, shade)
-                        if status_tint is not None:
-                            lit = _lerp_rgb(lit, status_tint, 0.42)
-                        chars[row][col] = ch
-                        colors[row][col] = _lerp_rgb(lit, fog_rgb, fog_t)
+                        v = base_rgb[0] * shade * (1.0 - fog_t) + fog_v * fog_t
+                        # Wounded enemies have subtle crimson bloodstains on their robes!
+                        if hp_ratio is not None and hp_ratio < 0.75 and ((tx * 7 + ty * 13) % 11 == 0):
+                            chars[row][col] = ch
+                            colors[row][col] = BLOOD_DARK
+                        else:
+                            chars[row][col] = ch
+                            colors[row][col] = _gray(v)
 
-            # Floating ASCII HP bar above wounded enemies
+            # Crimson wound HP bar above damaged foes
             if hp_ratio is not None and top >= 2 and perp_dist < 10.5:
                 bar_w = max(8, min(16, sp_w))
                 filled = int((bar_w - 2) * max(0.0, min(1.0, hp_ratio)))
@@ -641,7 +641,7 @@ class AsciiRenderer:
                     bx = bx0 + i
                     if 0 <= bx < width and perp_dist < z_buffer[bx]:
                         chars[by][bx] = bch
-                        colors[by][bx] = (245, 72, 76) if bch == "#" else (120, 68, 72)
+                        colors[by][bx] = BLOOD_BRIGHT if bch == "#" else _gray(96)
 
     def _draw_third_person_samurai(
         self,
@@ -652,12 +652,10 @@ class AsciiRenderer:
         view_rows: int,
         is_ultra: bool,
     ) -> None:
-        """Render the clearly visible, animated ASCII Samurai holding his customized Katana!"""
-        t_now = engine.elapsed_time
-        # Pick animated Samurai pose
+        """Render the real human Samurai warrior reacting dynamically to walking, leaning, slashing & blood!"""
         if engine.guard_timer > 0.0:
             pose: SamuraiPose = SAMURAI_GUARD
-        elif engine.swing_timer > 0.0 or engine.dash_timer > 0.0:
+        elif engine.swing_timer > 0.0 or engine.dash_timer > 0.0 or engine.whirlwind_timer > 0.0:
             pose = SAMURAI_SLASH
         elif engine.is_moving:
             pose = SAMURAI_WALK_A if int(engine.player.walk_bob * 1.4) % 2 == 0 else SAMURAI_WALK_B
@@ -667,23 +665,25 @@ class AsciiRenderer:
         pose_h = len(pose.rows)
         pose_w = len(pose.rows[0])
 
-        # Auto-scale Samurai on large fullscreen displays so he always looks heroic & proportional!
         scale = 2 if (width >= 132 and view_rows >= 36) else 1
         draw_w = pose_w * scale
         draw_h = pose_h * scale
 
-        # Position Samurai in lower-center-left so the 3D corridor & crosshair remain crystal clear!
-        sway_x = int(round(math.cos(engine.player.walk_bob * 0.5) * 1.2)) if engine.is_moving else 0
+        # Dynamic human movement: leans left/right when strafing or turning, bobs while striding, recoils on hit!
+        lean_shift = int(round(engine.strafe_lean * 3.5 * scale))
+        sway_x = int(round(math.cos(engine.player.walk_bob * 0.5) * 1.3)) if engine.is_moving else 0
         bob_y = int(round(abs(math.sin(engine.player.walk_bob * 0.5)))) if engine.is_moving else 0
-        base_x = int(width * 0.42) - draw_w // 2 + sway_x
-        base_y = view_rows - draw_h + bob_y
+        recoil_y = 1 if engine.damage_flash > 0.0 else 0
+
+        base_x = int(width * 0.42) - draw_w // 2 + sway_x + lean_shift
+        base_y = view_rows - draw_h + bob_y + recoil_y
 
         if engine.flourish_timer > 0.0:
-            # Step proudly toward center during Sword Flourish / Inspect!
             base_x = (width - draw_w) // 2 - (4 * scale)
 
-        # Draw the Samurai character (ethereal violet-mist tint during Shadow Step Cloak!)
         cloaked = engine.shadow_cloak_timer > 0.0
+        injured = engine.damage_flash > 0.0
+
         for r in range(draw_h):
             sy = base_y + r
             if not (0 <= sy < view_rows):
@@ -697,18 +697,24 @@ class AsciiRenderer:
                     continue
                 pc = c // scale
                 ch = row_str[pc]
-                if ch == " ":
-                    continue
                 ckey = col_str[pc]
-                base_col = SAMURAI_PALETTE.get(ckey, (220, 224, 236))
-                if cloaked:
+                if ch == " ":
+                    if ckey == "K":
+                        # Opaque black interior clears background noise behind Samurai silhouette!
+                        chars[sy][sx] = " "
+                        colors[sy][sx] = (16, 16, 16)
+                    continue
+                base_col = SAMURAI_PALETTE.get(ckey, (216, 216, 216))
+                if injured and (r + c) % 4 == 0:
+                    chars[sy][sx] = ch
+                    colors[sy][sx] = BLOOD_BRIGHT
+                elif cloaked:
                     chars[sy][sx] = ":" if (r + c) % 3 == 0 else ch
-                    colors[sy][sx] = _lerp_rgb(base_col, (148, 96, 224), 0.65)
+                    colors[sy][sx] = _gray(max(45, base_col[0] // 2))
                 else:
                     chars[sy][sx] = ch
                     colors[sy][sx] = base_col
 
-        # Now draw the Samurai's CUSTOMIZED & UPGRADED Katana directly attached to his hand!
         hand_x = base_x + pose.hand_col * scale
         hand_y = base_y + pose.hand_row * scale
         self._draw_katana_from_hand(engine, chars, colors, width, view_rows, hand_x, hand_y, scale, is_ultra)
@@ -722,9 +728,9 @@ class AsciiRenderer:
         view_rows: int,
         is_ultra: bool,
     ) -> None:
-        """1st-person close-up katana mode toggled with [V]."""
         sway_x = int(round(math.cos(engine.player.walk_bob * 0.5) * 1.8)) if engine.is_moving else 0
-        hand_x = int(width * 0.72) + sway_x
+        lean_x = int(round(engine.strafe_lean * 3.0))
+        hand_x = int(width * 0.72) + sway_x + lean_x
         hand_y = view_rows - 3
         scale = 2 if (width >= 132 and view_rows >= 36) else 1
         self._draw_katana_from_hand(engine, chars, colors, width, view_rows, hand_x, hand_y, scale, is_ultra, first_person=True)
@@ -742,19 +748,16 @@ class AsciiRenderer:
         is_ultra: bool,
         first_person: bool = False,
     ) -> None:
-        """Render the player's customized Katana (Steel, Reach length, Tsuba, Tsuka, Elemental Aura) in crisp pure ASCII."""
+        """Stark monochrome steel Katana whose edge stains vivid CRIMSON BLOOD after cuts!"""
         k: KatanaConfig = engine.katana
         steel = k.steel
         aura = k.aura
         tsuba = k.tsuba
-        tsuka = k.tsuka
         t_now = engine.elapsed_time
 
-        # Base angle in character-cell space (note terminal chars are ~2x taller than wide!)
-        angle = -0.50 if not first_person else -2.18
+        angle = -0.48 if not first_person else -2.18
         if engine.flourish_timer > 0.0:
-            # Display sword horizontally across screen so you can inspect every custom detail!
-            angle = -0.08 + math.sin(t_now * 4.0) * 0.08
+            angle = -0.06 + math.sin(t_now * 6.0) * 0.10
         elif engine.guard_timer > 0.0:
             angle = -0.18
         elif engine.swing_timer > 0.0:
@@ -766,11 +769,10 @@ class AsciiRenderer:
             else:
                 angle = -1.55 + 1.50 * p
 
-        # Length physically scales with Reach upgrade (Lv 1..5) AND terminal scale!
-        blade_len = int((10 + (k.reach - 1) * 2.5) * (1.35 if first_person else 1.0) * (1.45 if scale == 2 else 1.0))
+        blade_len = int((11 + (k.reach - 1) * 2.5) * (1.35 if first_person else 1.0) * (1.45 if scale == 2 else 1.0))
         hilt_len = max(3, int(3.5 * (1.3 if scale == 2 else 1.0)))
 
-        dx = math.cos(angle) * 1.85  # horizontal aspect compensation for tall terminal cells
+        dx = math.cos(angle) * 1.85
         dy = math.sin(angle)
 
         def put(x: float, y: float, ch: str, col: RGB) -> None:
@@ -779,90 +781,100 @@ class AsciiRenderer:
                 chars[iy][ix] = ch
                 colors[iy][ix] = col
 
-        # Pick directional ASCII blade character based on angle
         norm_a = abs(angle % math.pi)
         if norm_a < 0.32 or norm_a > math.pi - 0.32:
-            blade_ch = "="
-            edge_ch = "-"
+            blade_ch, edge_ch = "=", "-"
         elif 1.20 < norm_a < 1.94:
-            blade_ch = "|"
-            edge_ch = "!"
+            blade_ch, edge_ch = "|", "!"
         elif (dx * dy) < 0:
-            blade_ch = "/"
-            edge_ch = "/"
+            blade_ch, edge_ch = "/", "/"
         else:
-            blade_ch = "\\"
-            edge_ch = "\\"
+            blade_ch, edge_ch = "\\", "\\"
 
-        # 1. Draw Tsuka (Custom Silk Wrapped Handle) behind the hand
+        # 1. Monochrome Tsuka Handle
         for i in range(1, hilt_len + 1):
             px = hx - dx * i * 0.65
             py = hy - dy * i * 0.65
             if i == hilt_len:
-                put(px, py, "o", tsuka.pommel_rgb)
+                put(px, py, "o", _gray(220))
             else:
-                ch = "#" if i % 2 == 0 else "="
-                col = tsuka.wrap_rgb if i % 2 == 0 else tsuka.under_rgb
-                put(px, py, ch, col)
+                put(px, py, "#" if i % 2 == 0 else "=", _gray(128 if i % 2 == 0 else 210))
 
-        # 2. Draw Custom Tsuba Handguard
-        tsuba_glyphs = {
-            "round": "(+)",
-            "dragon": "<*>",
-            "lotus": "{@}",
-            "shogun": "[#]",
-        }
-        tg = tsuba_glyphs.get(tsuba.shape, "(+)")
-        put(hx - 1, hy, tg[0], tsuba.primary_rgb)
-        put(hx, hy, tg[1], tsuba.accent_rgb)
-        put(hx + 1, hy, tg[2], tsuba.primary_rgb)
+        # 2. Monochrome Custom Tsuba Handguard
+        tg = {"round": "(+)", "dragon": "<*>", "lotus": "{@}", "shogun": "[#]"}.get(tsuba.shape, "(+)")
+        put(hx - 1, hy, tg[0], _gray(172))
+        put(hx, hy, tg[1], _gray(248))
+        put(hx + 1, hy, tg[2], _gray(172))
 
-        # 3. Draw Curved Katana Blade with Steel Material, Glint & Elemental Sheen!
+        # 3. Stark Silver/White Katana Blade (blood-stained crimson near the tip after cuts!)
         glint_pos = (t_now * 0.65) % 1.35
+        blood_threshold = 1.0 - engine.blade_blood * 0.72
+        steel_edge = _gray(max(195, int(_luma(steel.edge_rgb))))
+        steel_body = _gray(max(130, int(_luma(steel.body_rgb))))
+        steel_spine = _gray(max(85, int(_luma(steel.spine_rgb))))
+
         for i in range(1, blade_len + 1):
             frac = i / blade_len
-            # Subtle katana sori curve
             curve = (frac * frac) * 1.15
             px = hx + dx * i * 0.72
             py = hy + dy * i * 0.72 - curve
 
             glint = abs(frac - glint_pos) < 0.11
+            is_bloody = engine.blade_blood > 0.08 and frac >= blood_threshold
+
             if i == blade_len:
                 ch = ">" if blade_ch == "=" else ("^" if blade_ch == "|" else blade_ch)
-                col = steel.sheen_rgb
+                col = BLOOD_BRIGHT if is_bloody else _gray(255)
+            elif is_bloody:
+                ch = blade_ch
+                col = BLOOD_BRIGHT if (i % 2 == 0) else BLOOD_DARK
             elif glint:
                 ch = "*" if is_ultra else blade_ch
-                col = steel.sheen_rgb
+                col = _gray(255)
             else:
-                ch = blade_ch
-                col = steel.edge_rgb if (i % 2 == 0) else steel.body_rgb
-                if steel.id == "damascus" and i % 3 == 0:
-                    ch = "~" if blade_ch == "=" else blade_ch
-                    col = steel.edge_rgb
-                if aura.id != "none" and i % 3 == 1:
-                    col = _lerp_rgb(col, aura.glow_rgb, 0.45)
+                ch = "~" if (steel.id == "damascus" and i % 3 == 0 and blade_ch == "=") else blade_ch
+                col = steel_edge if (i % 2 == 0) else steel_body
 
             put(px, py, ch, col)
-            # Thick dual-edge detail in 1st-person or large fullscreen!
             if (first_person or scale == 2) and i < blade_len:
-                put(px + 1, py, edge_ch, steel.spine_rgb)
+                put(px + 1, py, edge_ch, BLOOD_DARK if is_bloody else steel_spine)
 
-            # 4. Live Elemental Aura ASCII Particles along the blade!
+            # Monochrome wind/spirit mist particles on enchanted blades (keeps noir discipline!)
             if aura.id != "none" and (i % (2 if is_ultra else 3) == 0):
                 phase = (t_now * (4.0 if aura.id == "lightning" else 2.2) + i * 0.41) % 1.0
                 if aura.id == "flame":
-                    ach = "^" if phase < 0.4 else ("*" if phase < 0.75 else "~")
-                    put(px + math.sin(t_now * 8 + i) * 1.1, py - 1.0 - phase * 1.6, ach, aura.particle_rgb)
+                    put(px + math.sin(t_now * 8 + i) * 1.1, py - 1.0 - phase * 1.6, "^" if phase < 0.5 else "*", _gray(225))
                 elif aura.id == "frost":
-                    ach = "*" if i % 2 == 0 else "+"
-                    put(px + math.cos(t_now * 3 + i) * 1.6, py + phase * 1.4 - 0.6, ach, aura.particle_rgb)
+                    put(px + math.cos(t_now * 3 + i) * 1.6, py + phase * 1.4 - 0.6, "*" if i % 2 == 0 else "+", _gray(238))
                 elif aura.id == "lightning":
-                    ach = "/" if int(t_now * 20 + i) % 2 == 0 else "\\"
                     jitter = ((i * 7 + int(t_now * 22)) % 5) - 2
-                    put(px + jitter, py + (jitter % 2) - 0.5, ach, aura.particle_rgb)
-                else:  # sakura petals
-                    ach = "*" if i % 2 == 0 else ","
-                    put(px + math.sin(t_now * 4 + i) * 2.2, py + phase * 1.8 - 0.8, ach, aura.particle_rgb)
+                    put(px + jitter, py + (jitter % 2) - 0.5, "/" if int(t_now * 20 + i) % 2 == 0 else "\\", _gray(248))
+                else:
+                    put(px + math.sin(t_now * 4 + i) * 2.2, py + phase * 1.8 - 0.8, "*" if i % 2 == 0 else ",", _gray(215))
+
+    def _draw_combat_particles(
+        self,
+        engine: SamuraiEngine,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        width: int,
+        view_rows: int,
+    ) -> None:
+        """Render the ONLY vivid colors in Kurosawa Noir: Blood Spray, Spit Droplets & Clash Sparks!"""
+        for pt in engine.particles:
+            ix = int(pt.sx * width)
+            iy = int(pt.sy * view_rows)
+            if not (0 <= ix < width and 0 <= iy < view_rows):
+                continue
+            life = pt.ttl / max(0.01, pt.max_ttl)
+            if pt.kind == "blood":
+                col = BLOOD_BRIGHT if life > 0.45 else BLOOD_DARK
+            elif pt.kind == "spit":
+                col = SPIT_RGB
+            else:  # steel clash spark
+                col = SPARK_RGB
+            chars[iy][ix] = pt.glyph
+            colors[iy][ix] = col
 
     def _draw_slash_arc(
         self,
@@ -874,7 +886,8 @@ class AsciiRenderer:
         is_ultra: bool,
     ) -> None:
         progress = 1.0 - (engine.swing_timer / max(0.01, engine.swing_duration))
-        trail_rgb = engine.katana.aura.slash_trail_rgb
+        # Stark white razor arc — streaked crimson if blade is coated in blood!
+        trail_rgb = BLOOD_BRIGHT if engine.blade_blood > 0.45 else _gray(236)
         style = engine.swing_style
         steps = 40 if is_ultra else 28
         for i in range(steps):
@@ -896,20 +909,19 @@ class AsciiRenderer:
             ix, iy = int(x), int(y)
             if 0 <= ix < width and 0 <= iy < view_rows:
                 chars[iy][ix] = "*" if abs(progress - s) < 0.08 else ch
-                colors[iy][ix] = (255, 255, 255) if abs(progress - s) < 0.08 else trail_rgb
+                colors[iy][ix] = _gray(255) if abs(progress - s) < 0.08 else trail_rgb
                 if ix + 1 < width:
                     chars[iy][ix + 1] = "="
                     colors[iy][ix + 1] = trail_rgb
 
     def _draw_dash_speedlines(
         self,
-        engine: SamuraiEngine,
         chars: List[List[str]],
         colors: List[List[RGB]],
         width: int,
         view_rows: int,
     ) -> None:
-        col = engine.katana.aura.slash_trail_rgb
+        col = _gray(225)
         for y in range(2, view_rows - 2, 3):
             for x in range(1, min(14, width // 5)):
                 chars[y][x] = "=" if x % 2 == 0 else "-"
@@ -926,8 +938,7 @@ class AsciiRenderer:
         width: int,
         view_rows: int,
     ) -> None:
-        """360-degree swirling ASCII cyclone rings for Skill [2] Whirlwind Cleave."""
-        col = engine.katana.aura.slash_trail_rgb
+        col = BLOOD_BRIGHT if engine.blade_blood > 0.4 else _gray(228)
         phase = engine.elapsed_time * 26.0
         cx, cy = width // 2, int(view_rows * 0.56)
         glyphs = ("~", "=", "-", "/", "\\", "*")
@@ -940,7 +951,7 @@ class AsciiRenderer:
                 y = int(cy + math.sin(ang) * ry)
                 if 0 <= x < width and 0 <= y < view_rows:
                     chars[y][x] = glyphs[(i + ring) % len(glyphs)]
-                    colors[y][x] = (255, 255, 255) if i % 7 == 0 else col
+                    colors[y][x] = _gray(255) if i % 7 == 0 else col
 
     def _draw_shadow_wisps(
         self,
@@ -950,7 +961,6 @@ class AsciiRenderer:
         width: int,
         view_rows: int,
     ) -> None:
-        """Ethereal drifting shadow-cloak wisps around screen edges during Skill [4]."""
         t = engine.elapsed_time
         for i in range(16):
             side_x = (i * 5) % max(4, width // 6)
@@ -958,7 +968,7 @@ class AsciiRenderer:
             y = int((i * 3.7 + t * 5.0) % max(3, view_rows - 2)) + 1
             if 0 <= x < width and 0 <= y < view_rows:
                 chars[y][x] = "~" if i % 2 == 0 else "("
-                colors[y][x] = (176, 118, 255)
+                colors[y][x] = _gray(156)
 
     def _draw_dragon_tempest_effect(
         self,
@@ -968,10 +978,7 @@ class AsciiRenderer:
         width: int,
         view_rows: int,
     ) -> None:
-        """Ultimate Skill [5] Dragon Tempest cascading elemental ASCII storm arcs."""
         t = engine.elapsed_time * 30.0
-        c1 = engine.katana.aura.particle_rgb if engine.katana.aura_id != "none" else (255, 224, 86)
-        c2 = engine.katana.aura.glow_rgb if engine.katana.aura_id != "none" else (112, 236, 255)
         for bolt in range(6):
             bx = int(((bolt + 0.5) / 6.0) * width + math.sin(t + bolt * 2.1) * 6.0)
             for y in range(1, view_rows - 1):
@@ -979,27 +986,7 @@ class AsciiRenderer:
                 x = bx + jitter
                 if 0 <= x < width:
                     chars[y][x] = "*" if (y + bolt) % 4 == 0 else ("/" if jitter < 0 else "\\")
-                    colors[y][x] = (255, 255, 255) if y % 5 == 0 else (c1 if bolt % 2 == 0 else c2)
-
-    def _draw_hit_sparks(
-        self,
-        engine: SamuraiEngine,
-        chars: List[List[str]],
-        colors: List[List[RGB]],
-        width: int,
-        view_rows: int,
-    ) -> None:
-        cx, cy = width // 2, view_rows // 2
-        progress = 1.0 - (engine.hit_flash / 0.14)
-        col = engine.katana.aura.particle_rgb if engine.katana.aura_id != "none" else (255, 236, 130)
-        for i in range(8):
-            ang = i * (2.0 * math.pi / 8.0) + 0.25
-            rad = 2.0 + progress * 6.0
-            sx = int(cx + math.cos(ang) * rad * 1.6)
-            sy = int(cy + math.sin(ang) * rad * 0.85)
-            if 0 <= sx < width and 0 <= sy < view_rows:
-                chars[sy][sx] = "*" if i % 2 == 0 else "+"
-                colors[sy][sx] = col
+                    colors[y][x] = _gray(255) if y % 3 == 0 else _gray(188)
 
     def _draw_overlays(
         self,
@@ -1009,7 +996,7 @@ class AsciiRenderer:
         width: int,
         view_rows: int,
     ) -> None:
-        # Boss Health Bar for Kurogane, Demon Shogun
+        # Boss Health Bar (monochrome frame, crimson blood bar)
         boss = next((e for e in engine.enemies if e.kind == "shogun" and e.alive and e.alerted), None)
         if boss is not None and view_rows > 6:
             bar_len = min(width - 28, 36)
@@ -1019,27 +1006,27 @@ class AsciiRenderer:
             for i, ch in enumerate(text):
                 if x0 + i < width:
                     chars[1][x0 + i] = ch
-                    colors[1][x0 + i] = (232, 96, 255) if ch == "#" else (248, 206, 68)
+                    colors[1][x0 + i] = BLOOD_BRIGHT if ch == "#" else _gray(236)
 
-        # Center Crosshair
+        # Center Crosshair (stark white, flashes crimson X on blood-hit!)
         cx, cy = width // 2, view_rows // 2
         if engine.hit_flash > 0.0:
             chars[cy][cx] = "X"
-            colors[cy][cx] = (255, 86, 76)
+            colors[cy][cx] = BLOOD_BRIGHT
         else:
             chars[cy][cx] = "+"
-            colors[cy][cx] = engine.katana.aura.particle_rgb if engine.katana.aura_id != "none" else (142, 236, 255)
+            colors[cy][cx] = _gray(242)
 
-        # Crisp ASCII border flash on damage, parry, level-up, or pickup
+        # Screen Border Flash: Crimson on blood injury, clash spark on parry, stark white on pickup/level-up
         flash: Optional[Tuple[str, RGB]] = None
         if engine.damage_flash > 0.0:
-            flash = ("!", (240, 56, 60))
-        elif engine.level_up_flash > 0.0:
-            flash = ("*", (255, 218, 72))
+            flash = ("!", BLOOD_BRIGHT)
         elif engine.parry_flash > 0.0:
-            flash = ("*", (255, 224, 72))
+            flash = ("*", SPARK_RGB)
+        elif engine.level_up_flash > 0.0:
+            flash = ("*", _gray(252))
         elif engine.pickup_flash > 0.0:
-            flash = ("+", (92, 248, 162))
+            flash = ("+", _gray(230))
         if flash is not None:
             fch, fcol = flash
             for x in range(width):
@@ -1053,7 +1040,7 @@ class AsciiRenderer:
                 chars[y][width - 1] = fch
                 colors[y][width - 1] = fcol
 
-    def _draw_ascii_minimap(
+    def _draw_noir_minimap(
         self,
         engine: SamuraiEngine,
         chars: List[List[str]],
@@ -1067,7 +1054,7 @@ class AsciiRenderer:
         ox = max(0, min(engine.width - map_w, px - map_w // 2))
         oy = max(0, min(engine.height - map_h, py - map_h // 2))
 
-        border_col = (112, 118, 142)
+        border_col = _gray(112)
         for x in range(map_w + 2):
             if x < width:
                 chars[0][x] = "-"
@@ -1088,44 +1075,30 @@ class AsciiRenderer:
             for mx in range(map_w):
                 sx = mx + 1
                 tile = engine.tile_at(ox + mx, oy + my)
-                if tile == "#":
-                    chars[sy][sx], colors[sy][sx] = "#", (132, 138, 152)
-                elif tile == "S":
-                    chars[sy][sx], colors[sy][sx] = "S", (222, 204, 156)
-                elif tile == "T":
-                    chars[sy][sx], colors[sy][sx] = "T", (214, 58, 52)
-                elif tile == "B":
-                    chars[sy][sx], colors[sy][sx] = "B", (76, 174, 92)
-                elif tile == "O":
-                    chars[sy][sx], colors[sy][sx] = "O", (132, 92, 186)
+                if tile in ("#", "S", "T", "B", "O"):
+                    chars[sy][sx], colors[sy][sx] = tile, _gray(128)
                 elif tile == "G":
                     chars[sy][sx] = "G"
-                    colors[sy][sx] = (86, 248, 224) if engine.player.has_seal else (245, 72, 68)
+                    colors[sy][sx] = _gray(252) if engine.player.has_seal else _gray(140)
                 else:
-                    chars[sy][sx], colors[sy][sx] = " ", (30, 32, 40)
+                    chars[sy][sx], colors[sy][sx] = " ", _gray(24)
 
         for p in engine.props:
             if p.collected:
                 continue
             rx, ry = int(p.x) - ox, int(p.y) - oy
             if 0 <= rx < map_w and 0 <= ry < map_h:
-                cmap = {
-                    "forge": ("F", (255, 146, 46)),
-                    "seal": ("J", (92, 255, 172)),
-                    "chest": ("C", (248, 212, 62)),
-                    "orb": ("Q", (126, 226, 255)),
-                    "tea": ("+", (96, 242, 128)),
-                }
+                cmap = {"forge": "F", "seal": "J", "chest": "C", "orb": "Q", "tea": "+"}
                 if p.kind in cmap:
-                    chars[ry + 1][rx + 1], colors[ry + 1][rx + 1] = cmap[p.kind]
+                    chars[ry + 1][rx + 1], colors[ry + 1][rx + 1] = cmap[p.kind], _gray(210)
 
         for e in engine.enemies:
             if not e.alive:
                 continue
             rx, ry = int(e.x) - ox, int(e.y) - oy
             if 0 <= rx < map_w and 0 <= ry < map_h:
-                chars[ry + 1][rx + 1] = "D" if e.passive else e.kind[0].upper()
-                colors[ry + 1][rx + 1] = (206, 176, 102) if e.passive else (255, 68, 76)
+                chars[ry + 1][rx + 1] = e.kind[0].upper()
+                colors[ry + 1][rx + 1] = BLOOD_BRIGHT if e.hp < e.max_hp else _gray(188)
 
         prx, pry = px - ox, py - oy
         if 0 <= prx < map_w and 0 <= pry < map_h:
@@ -1136,7 +1109,7 @@ class AsciiRenderer:
                 )
             )
             chars[pry + 1][prx + 1] = arrow
-            colors[pry + 1][prx + 1] = (255, 255, 255)
+            colors[pry + 1][prx + 1] = _gray(255)
 
     def _render_hud(
         self,
@@ -1149,7 +1122,8 @@ class AsciiRenderer:
         k = engine.katana
         s = engine.skills
         hp_bar = _bar(p.hp, p.max_hp, 8 if compact else 10)
-        hp_rgb = "72;235;112" if p.hp > p.max_hp * 0.5 else ("248;212;62" if p.hp > p.max_hp * 0.25 else "245;68;68")
+        # Monochrome HUD — ONLY bleeding/low HP & blood-coated blade turn crimson!
+        hp_rgb = "228;22;32" if (p.hp <= p.max_hp * 0.35 or engine.damage_flash > 0.0) else "244;244;244"
         ki_bar = _bar(int(p.ki), int(p.max_ki), 6 if compact else 8)
         qual_tag = f"AUTO({active_qual.upper()})" if self.quality_setting == "auto" else active_qual.upper()
         cam_tag = "3RD" if engine.camera_mode == "3rd" else "1ST"
@@ -1157,57 +1131,56 @@ class AsciiRenderer:
         if compact:
             l1 = (
                 f"\x1b[38;2;{hp_rgb}mHP:{p.hp}\x1b[0m "
-                f"\x1b[38;2;96;232;255mKI:{int(p.ki)}\x1b[0m "
-                f"\x1b[38;2;248;206;62mLV.{s.level}(SP:{s.skill_points})\x1b[0m "
-                f"\x1b[38;2;245;82;86mFOES:{engine.remaining_hostiles()}\x1b[0m"
+                f"\x1b[38;2;204;204;204mKI:{int(p.ki)}\x1b[0m "
+                f"\x1b[38;2;240;240;240mLV.{s.level}(SP:{s.skill_points})\x1b[0m "
+                f"\x1b[38;2;180;180;180mFOES:{engine.remaining_hostiles()}\x1b[0m"
             )
-            l2 = f"\x1b[38;2;152;158;178m{'[1-5]Skills [Spc]Slash [U]Forge [K]Tree [P]Qual [V]View [H]Help'[:width]}\x1b[0m"
+            l2 = f"\x1b[38;2;140;140;140m{'[1-5]Skills [Spc]Slash [T]Chiburi [U]Forge [K]Tree [P]Qual [V]View'[:width]}\x1b[0m"
             return [l1 + "\x1b[K", l2 + "\x1b[K"]
 
-        seal_txt = "\x1b[38;2;96;255;168mSEAL:YES\x1b[0m" if p.has_seal else "\x1b[38;2;130;134;148mSEAL:NO \x1b[0m"
-        sp_tag = f" \x1b[38;2;96;255;168m(SP:{s.skill_points}!)\x1b[0m" if s.skill_points > 0 else ""
-        cloak_tag = "  \x1b[38;2;196;138;255m[CLOAK:2xCRIT]\x1b[0m" if engine.shadow_cloak_timer > 0.0 else ""
-        shrine_tag = "  \x1b[38;2;255;164;52m[SHRINE:-20%]\x1b[0m" if engine.near_forge_shrine() else ""
-        combo_tag = f"  \x1b[38;2;255;115;175m{engine.combo_count}x COMBO\x1b[0m" if engine.combo_count >= 2 else ""
+        seal_txt = "\x1b[38;2;252;252;252mSEAL:YES\x1b[0m" if p.has_seal else "\x1b[38;2;118;118;118mSEAL:NO \x1b[0m"
+        sp_tag = f" \x1b[38;2;252;252;252m(SP:{s.skill_points})\x1b[0m" if s.skill_points > 0 else ""
+        blood_tag = "  \x1b[38;2;228;22;32m[BLOOD ON BLADE: T=CHIBURI]\x1b[0m" if engine.blade_blood > 0.3 else ""
+        cloak_tag = "  \x1b[38;2;196;196;196m[CLOAK:2xCRIT]\x1b[0m" if engine.shadow_cloak_timer > 0.0 else ""
+        shrine_tag = "  \x1b[38;2;230;230;230m[SHRINE:-20%]\x1b[0m" if engine.near_forge_shrine() else ""
+        combo_tag = f"  \x1b[38;2;228;22;32m{engine.combo_count}x COMBO\x1b[0m" if engine.combo_count >= 2 else ""
 
-        sep = f"\x1b[38;2;92;98;120m{'=' * width}\x1b[0m"
+        sep = f"\x1b[38;2;88;88;88m{'=' * width}\x1b[0m"
         line1 = (
             f"\x1b[38;2;{hp_rgb}mHP {hp_bar} {p.hp:3d}/{p.max_hp}\x1b[0m  "
-            f"\x1b[38;2;96;232;255mKI {ki_bar} {int(p.ki):3d}\x1b[0m  "
-            f"\x1b[38;2;248;206;62mLV.{s.level}\x1b[0m{sp_tag}  "
-            f"\x1b[38;2;248;206;62mKOBAN:{p.koban:4d}\x1b[0m  "
-            f"\x1b[38;2;126;226;255mORBS:{p.spirit_orbs:2d}\x1b[0m  "
-            f"{seal_txt}{cloak_tag}{shrine_tag}{combo_tag}"
+            f"\x1b[38;2;214;214;214mKI {ki_bar} {int(p.ki):3d}\x1b[0m  "
+            f"\x1b[38;2;244;244;244mLV.{s.level}\x1b[0m{sp_tag}  "
+            f"\x1b[38;2;204;204;204mKOBAN:{p.koban:4d}\x1b[0m  "
+            f"\x1b[38;2;186;186;186mORBS:{p.spirit_orbs:2d}\x1b[0m  "
+            f"{seal_txt}{blood_tag}{cloak_tag}{shrine_tag}{combo_tag}"
         )
 
-        # Live [1]-[5] Active Samurai Skill Hotbar!
         skill_parts: List[str] = []
         for act in ACTIVE_SKILLS:
             cd = engine.skill_cooldowns.get(act.id, 0.0)
             cost = s.ki_cost(act.id)
             if cd > 0.0:
-                skill_parts.append(f"\x1b[38;2;118;122;138m[{act.slot}]{act.short_tag}:{cd:.1f}s\x1b[0m")
+                skill_parts.append(f"\x1b[38;2;96;96;96m[{act.slot}]{act.short_tag}:{cd:.1f}s\x1b[0m")
             elif p.ki < cost:
-                skill_parts.append(f"\x1b[38;2;142;108;108m[{act.slot}]{act.short_tag}({cost})\x1b[0m")
+                skill_parts.append(f"\x1b[38;2;120;120;120m[{act.slot}]{act.short_tag}({cost})\x1b[0m")
             else:
-                col = "255;214;72" if act.slot == "5" else "96;242;255"
-                skill_parts.append(f"\x1b[38;2;{col}m[{act.slot}]{act.short_tag}\x1b[0m")
+                skill_parts.append(f"\x1b[38;2;246;246;246m[{act.slot}]{act.short_tag}\x1b[0m")
 
         hotbar = " ".join(skill_parts)
         status = engine.status_message if engine.status_timer > 0.0 else (
-            f"{k.name} [{k.steel.name}+{k.aura.name}] DMG:{k.slash_damage}"
+            f"{k.name} [{k.steel.name}] DMG:{k.slash_damage}"
         )
         max_stat = max(12, width - 58)
         line2 = (
-            f"{hotbar}  \x1b[38;2;92;98;120m|\x1b[0m  "
-            f"\x1b[38;2;240;244;252m{status[:max_stat]}\x1b[0m"
+            f"{hotbar}  \x1b[38;2;92;92;92m|\x1b[0m  "
+            f"\x1b[38;2;236;236;236m{status[:max_stat]}\x1b[0m"
         )
 
         controls = (
-            f"[WASD]Move [Spc]Slash [1-5]Skills [G]Parry [T]Flourish [U]Forge [K]Skills "
+            f"[WASD]Move [Spc]Slash [1-5]Skills [G]Parry [T]Chiburi [U]Forge [K]Skills "
             f"[V]Cam:{cam_tag} [P]Qual:{qual_tag} [H]Help [Esc]Quit"
         )
-        line3 = f"\x1b[38;2;152;158;178m{controls[:width]}\x1b[0m"
+        line3 = f"\x1b[38;2;136;136;136m{controls[:width]}\x1b[0m"
         return [sep, line1 + "\x1b[K", line2 + "\x1b[K", line3 + "\x1b[K"]
 
     def render_title_screen(self, term_cols: int, term_rows: int) -> str:
@@ -1221,22 +1194,22 @@ class AsciiRenderer:
         ]
         lines = ["\x1b[H\x1b[2J"]
         for i, row in enumerate(banner):
-            lines.append(f"\x1b[38;2;255;{86 + i * 32};{104 + i * 26}m{row[:width].center(width)}\x1b[0m")
+            g = 250 - i * 16
+            lines.append(f"\x1b[38;2;{g};{g};{g}m{row[:width].center(width)}\x1b[0m")
 
-        lines.append(f"\x1b[38;2;248;206;62m{'SWORD SAINT - FULL-SCREEN 3D ASCII SAMURAI & KATANA FORGE'.center(width)}\x1b[0m")
+        lines.append(f"\x1b[38;2;228;22;32m{'SWORD SAINT - KUROSAWA NOIR 3D ASCII SAMURAI'.center(width)}\x1b[0m")
 
         if term_rows >= 26:
             lines.append("")
-            for i, srow in enumerate(SAMURAI_TITLE_ART):
-                col = "222;192;110" if i < 3 else ("214;48;58" if i == 7 else "140;186;242")
-                lines.append(f"\x1b[38;2;{col}m{srow[:width].center(width)}\x1b[0m")
+            for srow in SAMURAI_TITLE_ART:
+                lines.append(f"\x1b[38;2;224;224;224m{srow[:width].center(width)}\x1b[0m")
 
         lines.extend([
             "",
-            f"\x1b[38;2;200;206;222m{'[WASD] Walk  [Q/E|Arrows] Turn  [Space] Slash  [C] Dash  [G] Parry  [T] Flourish'.center(width)}\x1b[0m",
-            f"\x1b[38;2;255;166;204m{'[U] Open Katana Forge   |   [V] 3rd/1st Camera   |   [P] Switch Quality   |   [H] Help'.center(width)}\x1b[0m",
+            f"\x1b[38;2;196;196;196m{'[WASD] Walk  [Q/E|Arrows] Turn  [Space] Slash  [1-5] Skills  [G] Parry  [T] Chiburi'.center(width)}\x1b[0m",
+            f"\x1b[38;2;164;164;164m{'[U] Katana Forge  |  [K] Skill Dojo  |  [V] 3rd/1st Cam  |  [P] Quality  |  [H] Help'.center(width)}\x1b[0m",
             "",
-            f"\x1b[38;2;96;255;168m{'>>> PRESS [SPACE] OR [ENTER] TO PLAY  |  PRESS [U] TO ENTER FORGE <<<'.center(width)}\x1b[0m",
+            f"\x1b[38;2;250;250;250m{'>>> PRESS [SPACE] OR [ENTER] TO DRAW YOUR BLADE <<<'.center(width)}\x1b[0m",
         ])
         return "\n".join(lines)
 
@@ -1244,24 +1217,24 @@ class AsciiRenderer:
         lines = [
             "\x1b[H\x1b[2J",
             "",
-            f"\x1b[38;2;248;206;62m{'=== KENSEI : SAMURAI MANUAL & CONTROLS ==='.center(width)}\x1b[0m",
+            f"\x1b[38;2;248;248;248m{'=== KENSEI : SAMURAI MANUAL & CONTROLS ==='.center(width)}\x1b[0m",
             "",
-            f"\x1b[38;2;126;226;255m{'MOVEMENT & CAMERA'.center(width)}\x1b[0m",
-            f"\x1b[38;2;220;226;240m{'W / S or Up / Down    : Walk Forward / Backward'.center(width)}\x1b[0m",
-            f"\x1b[38;2;220;226;240m{'A / D                 : Strafe Left / Right'.center(width)}\x1b[0m",
-            f"\x1b[38;2;220;226;240m{'Left / Right or Q / E : Turn Camera'.center(width)}\x1b[0m",
-            f"\x1b[38;2;220;226;240m{'V                     : Toggle 3rd-Person Samurai / 1st-Person Blade View'.center(width)}\x1b[0m",
+            f"\x1b[38;2;210;210;210m{'MOVEMENT & CAMERA'.center(width)}\x1b[0m",
+            f"\x1b[38;2;176;176;176m{'W / S or Up / Down    : Walk Forward / Backward'.center(width)}\x1b[0m",
+            f"\x1b[38;2;176;176;176m{'A / D                 : Strafe Left / Right'.center(width)}\x1b[0m",
+            f"\x1b[38;2;176;176;176m{'Left / Right or Q / E : Turn Camera'.center(width)}\x1b[0m",
+            f"\x1b[38;2;176;176;176m{'V                     : Toggle 3rd-Person Samurai / 1st-Person Blade View'.center(width)}\x1b[0m",
             "",
-            f"\x1b[38;2;255;116;132m{'SAMURAI COMBAT & SKILL ARTS ([1]-[5] & [K])'.center(width)}\x1b[0m",
-            f"\x1b[38;2;220;226;240m{'Space : 3-Hit Slash  |  G : Guard/Parry  |  T : Flourish  |  U : Katana Forge'.center(width)}\x1b[0m",
-            f"\x1b[38;2;126;236;255m{'[1] Iaijutsu Flash (Dash)  |  [2] Whirlwind Cleave (360)  |  [3] Spirit Wave (3D Arc)'.center(width)}\x1b[0m",
-            f"\x1b[38;2;196;148;255m{'[4] Shadow Step (Cloak + 2x Crit)  |  [5] Dragon Tempest (ULTIMATE)  |  [K] Skill Tree'.center(width)}\x1b[0m",
+            f"\x1b[38;2;228;22;32m{'SAMURAI COMBAT & SKILL ARTS ([1]-[5] & [K])'.center(width)}\x1b[0m",
+            f"\x1b[38;2;200;200;200m{'Space : 3-Hit Slash  |  G : Guard/Parry  |  T : Chiburi (Blood-Flick +12 Ki)  |  U : Forge'.center(width)}\x1b[0m",
+            f"\x1b[38;2;200;200;200m{'[1] Iaijutsu Flash (Dash)  |  [2] Whirlwind Cleave (360)  |  [3] Spirit Wave (3D Arc)'.center(width)}\x1b[0m",
+            f"\x1b[38;2;200;200;200m{'[4] Shadow Step (Cloak + 2x Crit)  |  [5] Dragon Tempest (ULT)  |  [K] Skill Tree'.center(width)}\x1b[0m",
             "",
-            f"\x1b[38;2;96;255;168m{'DISPLAY & QUALITY'.center(width)}\x1b[0m",
-            f"\x1b[38;2;220;226;240m{'P                     : Cycle Quality (AUTO -> LOW -> MEDIUM -> HIGH -> ULTRA)'.center(width)}\x1b[0m",
-            f"\x1b[38;2;220;226;240m{'L : Paper Lantern   |   M : Minimap   |   R : Restart   |   Esc / X : Quit'.center(width)}\x1b[0m",
+            f"\x1b[38;2;210;210;210m{'DISPLAY & QUALITY'.center(width)}\x1b[0m",
+            f"\x1b[38;2;176;176;176m{'P : Cycle Quality (AUTO -> LOW -> MEDIUM -> HIGH -> ULTRA)'.center(width)}\x1b[0m",
+            f"\x1b[38;2;176;176;176m{'L : Lantern   |   M : Minimap   |   R : Restart   |   Esc / X : Quit'.center(width)}\x1b[0m",
             "",
-            f"\x1b[38;2;248;206;62m{'>>> PRESS [H], [SPACE], OR [ESC] TO RETURN TO GAME <<<'.center(width)}\x1b[0m",
+            f"\x1b[38;2;248;248;248m{'>>> PRESS [H], [SPACE], OR [ESC] TO RETURN TO GAME <<<'.center(width)}\x1b[0m",
         ]
         return "\n".join(lines[:term_rows])
 
@@ -1270,13 +1243,13 @@ class AsciiRenderer:
         secs = int(engine.elapsed_time % 60)
         k = engine.katana
         if victory:
-            col = "96;255;168"
+            col = "250;250;250"
             title = "KENSEI - LEGEND OF THE SWORD SAINT!"
-            sub = "Kurogane has fallen. Your katana's name will echo for eternity."
+            sub = "Kurogane has fallen. Blood dries on white steel."
         else:
-            col = "245;68;74"
+            col = "228;22;32"
             title = "FALLEN IN BATTLE - GAME OVER"
-            sub = "Your blade rests in the blossoms... rise again and reforge your destiny."
+            sub = "Your blood stains the courtyard... rise and draw again."
 
         lines = [
             "\x1b[H\x1b[2J",
@@ -1286,18 +1259,17 @@ class AsciiRenderer:
             f"\x1b[38;2;{col}m{title.center(width)}\x1b[0m",
             f"\x1b[38;2;{col}m{('=' * min(width - 4, 62)).center(width)}\x1b[0m",
             "",
-            f"\x1b[38;2;248;206;62m{sub[:width].center(width)}\x1b[0m",
+            f"\x1b[38;2;210;210;210m{sub[:width].center(width)}\x1b[0m",
             "",
-            f"\x1b[38;2;240;244;252m{f'KATANA : {k.name} [{k.rank_title}]'.center(width)}\x1b[0m",
-            f"\x1b[38;2;200;210;228m{f'BUILD  : {k.steel.name} | {k.aura.name} | {k.tsuba.name}'.center(width)}\x1b[0m",
-            f"\x1b[38;2;248;206;62m{f'SCORE  : {engine.score}   |   KILLS : {engine.kills}   |   TIME : {mins:02d}:{secs:02d}'.center(width)}\x1b[0m",
+            f"\x1b[38;2;240;240;240m{f'KATANA : {k.name} [{k.rank_title}]'.center(width)}\x1b[0m",
+            f"\x1b[38;2;186;186;186m{f'BUILD  : {k.steel.name} | {k.aura.name} | {k.tsuba.name}'.center(width)}\x1b[0m",
+            f"\x1b[38;2;226;226;226m{f'SCORE  : {engine.score}   |   KILLS : {engine.kills}   |   TIME : {mins:02d}:{secs:02d}'.center(width)}\x1b[0m",
             "",
-            f"\x1b[38;2;126;226;255m{'Press [R] to Play Again (keeps Katana)   |   [Esc] or [X] to Quit'.center(width)}\x1b[0m",
+            f"\x1b[38;2;200;200;200m{'Press [R] to Play Again   |   [Esc] or [X] to Quit'.center(width)}\x1b[0m",
         ]
         return "\n".join(lines[:term_rows])
 
 
-# Backwards-compatible alias
 HDRenderer = AsciiRenderer
 
 

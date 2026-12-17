@@ -1,3 +1,3 @@
-"""KENSEI (Sword Saint) — Full-Screen 3D Pure-ASCII Samurai, Katana Forge & Bushido Skill Sets."""
+"""KENSEI (Sword Saint) — Kurosawa Noir Black & White 3D Pure-ASCII Samurai CLI."""
 
-__version__ = "2.2.0"
+__version__ = "2.3.0"

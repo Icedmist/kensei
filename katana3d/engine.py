@@ -71,6 +71,28 @@ class SpiritProjectile:
 
 
 @dataclass
+class CombatParticle:
+    """Visceral blood spray, spit/sweat droplets, and blade clash sparks."""
+    kind: str       # 'blood', 'spit', 'spark'
+    sx: float       # normalized screen X (0..1)
+    sy: float       # normalized screen Y (0..1)
+    vx: float
+    vy: float
+    ttl: float
+    max_ttl: float
+    glyph: str
+
+
+@dataclass
+class BloodStain:
+    """Persistent crimson blood pool staining the monochrome 3D floor."""
+    x: float
+    y: float
+    radius: float = 0.42
+    intensity: float = 1.0
+
+
+@dataclass
 class SamuraiPlayer:
     x: float
     y: float
@@ -116,6 +138,8 @@ class SamuraiEngine:
         self.enemies: List[Enemy] = []
         self.props: List[WorldProp] = []
         self.projectiles: List[SpiritProjectile] = []
+        self.particles: List[CombatParticle] = []
+        self.blood_stains: List[BloodStain] = []
         self.gate_pos: Tuple[float, float] = (0.0, 0.0)
 
         # Stats
@@ -126,7 +150,9 @@ class SamuraiEngine:
         self.combo_timer: float = 0.0
         self._hp_regen_accum: float = 0.0
 
-        # Sword & Skill animation / combat state
+        # Sword, Movement Lean & Blood State
+        self.blade_blood: float = 0.0       # 0..1 blood coating on katana edge (flicked via Chiburi [T])
+        self.strafe_lean: float = 0.0       # -1..+1 samurai body lean on strafe/turn
         self.swing_timer: float = 0.0
         self.swing_duration: float = 0.24
         self.swing_style: int = 0
@@ -192,6 +218,8 @@ class SamuraiEngine:
         self.enemies = []
         self.props = []
         self.projectiles = []
+        self.particles = []
+        self.blood_stains = []
 
         start_x, start_y, start_angle = self.realm_def.player_start
         max_hp = 120 + self.skills.bonus_max_hp
@@ -495,6 +523,8 @@ class SamuraiEngine:
             moved = moved or abs(vy) > 1e-5
 
         self.is_moving = moved
+        target_lean = max(-1.0, min(1.0, strafe + turn * 0.65))
+        self.strafe_lean += (target_lean - self.strafe_lean) * min(1.0, dt * 14.0)
         if moved:
             self.player.walk_bob += dt * 10.0
         else:
@@ -535,13 +565,63 @@ class SamuraiEngine:
             self.skills_open = False
 
     def trigger_flourish(self) -> None:
+        """Chiburi — Ritual Blood-Flick! Flicks crimson blood off the katana & restores Ki."""
         if self.game_over or self.victory or self.forge_open or self.skills_open or self.help_open:
             return
-        self.flourish_timer = 1.6
-        self.set_status(
-            f"Inspecting {self.katana.name} [{self.katana.rank_title}] - {self.katana.steel.name} / {self.katana.aura.name}",
-            2.4,
-        )
+        self.flourish_timer = 1.4
+        if self.blade_blood > 0.12:
+            self.spawn_combat_burst("blood", count=14, origin_x=0.55, origin_y=0.66)
+            self.add_blood_stain(
+                self.player.x + math.cos(self.player.angle) * 0.85,
+                self.player.y + math.sin(self.player.angle) * 0.85,
+                radius=0.36,
+            )
+            self.blade_blood = 0.0
+            self.gain_ki(12.0)
+            self.set_status("CHIBURI! Flicked blood from the blade (+12 Ki)", 2.2)
+        else:
+            self.set_status(
+                f"Inspecting {self.katana.name} [{self.katana.rank_title}] - {self.katana.steel.name}",
+                2.2,
+            )
+
+    def spawn_combat_burst(
+        self,
+        kind: str,
+        count: int = 12,
+        origin_x: float = 0.50,
+        origin_y: float = 0.48,
+    ) -> None:
+        """Spawn animated crimson blood spray, spit/sweat droplets, or clash sparks."""
+        glyphs_map = {
+            "blood": (".", ",", "'", "*", ";", "`"),
+            "spit": (".", ",", "'", "o", "`"),
+            "spark": ("*", "+", "/", "\\", "'"),
+        }
+        glyphs = glyphs_map.get(kind, (".", "*"))
+        for _ in range(count):
+            ang = self.rng.uniform(0.0, 2.0 * math.pi)
+            spd = self.rng.uniform(0.18, 0.72) if kind == "blood" else self.rng.uniform(0.22, 0.65)
+            ttl = self.rng.uniform(0.28, 0.68) if kind != "spark" else self.rng.uniform(0.14, 0.30)
+            self.particles.append(
+                CombatParticle(
+                    kind=kind,
+                    sx=origin_x + self.rng.uniform(-0.04, 0.04),
+                    sy=origin_y + self.rng.uniform(-0.04, 0.04),
+                    vx=math.cos(ang) * spd,
+                    vy=math.sin(ang) * spd - (0.18 if kind in ("blood", "spit") else 0.05),
+                    ttl=ttl,
+                    max_ttl=ttl,
+                    glyph=self.rng.choice(glyphs),
+                )
+            )
+        if len(self.particles) > 140:
+            self.particles = self.particles[-140:]
+
+    def add_blood_stain(self, x: float, y: float, radius: float = 0.44) -> None:
+        self.blood_stains.append(BloodStain(x=x, y=y, radius=radius, intensity=1.0))
+        if len(self.blood_stains) > 48:
+            self.blood_stains = self.blood_stains[-48:]
 
     def trigger_guard(self) -> None:
         if self.game_over or self.victory or self.forge_open or self.skills_open or self.help_open:
@@ -769,6 +849,14 @@ class SamuraiEngine:
         if not enemy.passive:
             enemy.alerted = True
 
+        # Visceral combat feedback: crimson blood spray, spit droplets, bloody blade & floor splatter!
+        self.blade_blood = min(1.0, self.blade_blood + 0.35)
+        self.spawn_combat_burst("blood", count=14 if forced_crit else 9, origin_x=0.50, origin_y=0.46)
+        self.spawn_combat_burst("spit", count=5, origin_x=0.50, origin_y=0.42)
+        if forced_crit or "CRIT!" in tags:
+            self.spawn_combat_burst("spark", count=8, origin_x=0.50, origin_y=0.48)
+        self.add_blood_stain(enemy.x, enemy.y, radius=0.38 if enemy.hp > 0 else 0.62)
+
         # Knockback away from Samurai
         if not enemy.passive and knockback > 0.0:
             dx = enemy.x - self.player.x
@@ -835,6 +923,10 @@ class SamuraiEngine:
         self.player.spirit_orbs += enemy.orb_drop
         self.score += enemy.koban_drop * 3
         self.gain_ki(20.0)
+        self.blade_blood = 1.0
+        self.spawn_combat_burst("blood", count=24, origin_x=0.50, origin_y=0.48)
+        self.spawn_combat_burst("spit", count=8, origin_x=0.50, origin_y=0.44)
+        self.add_blood_stain(enemy.x, enemy.y, radius=0.72)
         if not enemy.passive:
             self.kills += 1
 
@@ -902,10 +994,24 @@ class SamuraiEngine:
             if self.can_stand(self.player.x, self.player.y + vy):
                 self.player.y += vy
 
+        self._update_particles(dt)
         self._update_projectiles(dt)
         self._update_props()
         self._update_enemies(dt)
         self._check_realm_gate()
+
+    def _update_particles(self, dt: float) -> None:
+        alive: List[CombatParticle] = []
+        for pt in self.particles:
+            pt.ttl -= dt
+            if pt.ttl <= 0.0:
+                continue
+            pt.sx += pt.vx * dt
+            pt.sy += pt.vy * dt
+            if pt.kind in ("blood", "spit"):
+                pt.vy += 1.45 * dt  # gravity pulls blood & spit droplets downward!
+            alive.append(pt)
+        self.particles = alive
 
     def _update_projectiles(self, dt: float) -> None:
         alive_proj: List[SpiritProjectile] = []
@@ -1027,6 +1133,9 @@ class SamuraiEngine:
                         self.player.koban += 25
                         self.gain_ki(30.0)
                         self.parry_flash = 0.22
+                        self.spawn_combat_burst("spark", count=14, origin_x=0.50, origin_y=0.48)
+                        self.spawn_combat_burst("spit", count=5, origin_x=0.50, origin_y=0.44)
+                        self.spawn_combat_burst("blood", count=8, origin_x=0.50, origin_y=0.46)
                         self.set_status(
                             f"PERFECT PARRY! Countered {enemy.name} for {reflect} DMG (+25 Koban +30 Ki)",
                             2.2,
@@ -1039,11 +1148,15 @@ class SamuraiEngine:
                         self.player.hp = max(0, self.player.hp - reduced)
                         self.gain_ki(10.0)
                         self.parry_flash = 0.12
+                        self.spawn_combat_burst("spark", count=7, origin_x=0.50, origin_y=0.52)
                         self.set_status(f"Guarded {enemy.name}'s strike (-{reduced} HP)", 1.5)
                     else:
                         self.player.hp = max(0, self.player.hp - enemy.damage)
-                        self.damage_flash = 0.22
-                        self.set_status(f"Struck by {enemy.name}! (-{enemy.damage} HP)", 1.6)
+                        self.damage_flash = 0.24
+                        self.spawn_combat_burst("blood", count=16, origin_x=0.48, origin_y=0.55)
+                        self.spawn_combat_burst("spit", count=6, origin_x=0.48, origin_y=0.50)
+                        self.add_blood_stain(self.player.x, self.player.y, radius=0.42)
+                        self.set_status(f"Cut by {enemy.name}! (-{enemy.damage} HP)", 1.6)
                         if self.player.hp <= 0:
                             self.game_over = True
                             return

@@ -36,6 +36,7 @@ from katana3d.skills import ACTIVE_SKILLS, PASSIVE_SKILLS, SamuraiSkillSet
 from katana3d.skills_ui import SkillsUI, format_skills_dossier
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+RGB_RE = re.compile(r"\x1b\[38;2;(\d+);(\d+);(\d+)m")
 
 
 def _assert_pure_ascii_no_grid(testcase: unittest.TestCase, output: str, label: str) -> None:
@@ -46,6 +47,16 @@ def _assert_pure_ascii_no_grid(testcase: unittest.TestCase, output: str, label: 
         all(ord(c) < 128 for c in stripped),
         f"{label} contained non-ASCII characters",
     )
+
+
+def _assert_noir_monochrome(testcase: unittest.TestCase, output: str, label: str) -> None:
+    """Assert every emitted RGB color in a calm frame is strictly grayscale (R == G == B)."""
+    for r_s, g_s, b_s in RGB_RE.findall(output):
+        r, g, b = int(r_s), int(g_s), int(b_s)
+        testcase.assertTrue(
+            r == g == b,
+            f"{label} emitted non-monochrome color ({r},{g},{b}) outside blood/spit/spark combat!",
+        )
 
 
 class TestKensei(unittest.TestCase):
@@ -95,6 +106,7 @@ class TestKensei(unittest.TestCase):
             for p in engine.props:
                 self.assertIn((int(p.x), int(p.y)), visited)
             for e in engine.enemies:
+                self.assertFalse(e.passive, f"Realm {idx + 1} must contain real foes, not passive decoy dummies!")
                 self.assertIn((int(e.x), int(e.y)), visited)
 
     def test_katana_customization_upgrades_and_persistence(self) -> None:
@@ -144,20 +156,30 @@ class TestKensei(unittest.TestCase):
         k = KatanaConfig(aura_id="flame", steel_id="crimson_oni", sharpness=2)
         engine = SamuraiEngine(realm_index=0, katana=k, rng_seed=42)
 
-        dummy = next(e for e in engine.enemies if e.kind == "dummy")
-        engine.player.x = dummy.x - 1.3
-        engine.player.y = dummy.y
+        ronin = next(e for e in engine.enemies if e.kind == "ronin")
+        engine.player.x = ronin.x - 1.3
+        engine.player.y = ronin.y
         engine.player.angle = 0.0
 
-        init_hp = dummy.hp
+        init_hp = ronin.hp
         self.assertTrue(engine.slash())
-        self.assertLess(dummy.hp, init_hp)
-        self.assertGreater(dummy.burn_timer, 0.0)
+        self.assertLess(ronin.hp, init_hp)
+        self.assertGreater(ronin.burn_timer, 0.0)
+        self.assertGreater(engine.blade_blood, 0.0)
+        self.assertGreater(len(engine.blood_stains), 0)
+        self.assertTrue(any(p.kind == "blood" for p in engine.particles))
+        self.assertTrue(any(p.kind == "spit" for p in engine.particles))
 
-        hp_after_slash = dummy.hp
+        # Chiburi [T] flicks blood off blade & restores Ki
+        engine.player.ki = 50.0
+        engine.trigger_flourish()
+        self.assertEqual(engine.blade_blood, 0.0)
+        self.assertGreater(engine.player.ki, 50.0)
+
+        hp_after_slash = ronin.hp
         for _ in range(10):
             engine.update(0.1)
-        self.assertLess(dummy.hp, hp_after_slash)
+        self.assertLess(ronin.hp, hp_after_slash)
 
         start_x = engine.player.x
         engine.dash_cooldown = 0.0
@@ -166,7 +188,8 @@ class TestKensei(unittest.TestCase):
             engine.update(0.05)
         self.assertNotEqual(engine.player.x, start_x)
 
-        ronin = next(e for e in engine.enemies if e.kind == "ronin")
+        ronin.alive = True
+        ronin.hp = 85
         ronin.x = engine.player.x + 0.6
         ronin.y = engine.player.y
         ronin.alerted = True
@@ -246,16 +269,27 @@ class TestKensei(unittest.TestCase):
         self.assertIn("SWORD SAINT", title)
 
         # Auto-resolution adaptation across tiny, standard, and large fullscreen displays!
+        # Calm world MUST be 100% pure Kurosawa Noir Black & White (R == G == B)!
         for cols, rows in ((60, 18), (100, 30), (180, 50)):
             frame = renderer.render_frame(engine, cols, rows)
             _assert_pure_ascii_no_grid(self, frame, f"Fullscreen {cols}x{rows}")
+            _assert_noir_monochrome(self, frame, f"Calm noir world {cols}x{rows}")
             lines = frame.split("\n")
             self.assertEqual(len(lines), rows, f"Frame must fill all {rows} terminal rows")
 
-        # Verify visible Samurai straw hat & armor in 3rd-person default view
+        # Verify real human Samurai (topknot & belted kimono — NOT straw-hat decoy!)
         stripped_3rd = ANSI_RE.sub("", renderer.render_frame(engine, 100, 30))
-        self.assertIn("_.---._", stripped_3rd)
-        self.assertIn("RRRRRRR", stripped_3rd)
+        self.assertIn("_( )_", stripped_3rd)
+        self.assertIn("|==+==|", stripped_3rd)
+
+        # Verify blood crimson appears ONLY when combat blood/spit erupts!
+        engine.spawn_combat_burst("blood", count=18, origin_x=0.50, origin_y=0.45)
+        engine.blade_blood = 0.85
+        blood_frame = renderer.render_frame(engine, 100, 30)
+        _assert_pure_ascii_no_grid(self, blood_frame, "Blood combat frame")
+        self.assertIn("228;22;32m", blood_frame)
+        engine.particles.clear()
+        engine.blade_blood = 0.0
 
         # Toggle to 1st-person view & back
         engine.toggle_camera()
@@ -320,7 +354,7 @@ class TestKensei(unittest.TestCase):
                 self.assertIn("Obsidian Nightblade", card)
 
                 guide = format_realms_guide()
-                self.assertIn("SAKURA COURTYARD", guide)
+                self.assertIn("MOONLIT COURTYARD", guide)
 
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
@@ -366,29 +400,29 @@ class TestKensei(unittest.TestCase):
         self.assertEqual(engine.player.max_hp, 120 + skills.bonus_max_hp)
 
         # [2] Whirlwind Cleave: 360-degree hit strikes enemy BEHIND the Samurai!
-        dummy = next(e for e in engine.enemies if e.kind == "dummy")
-        engine.player.x = dummy.x - 1.2
-        engine.player.y = dummy.y
-        engine.player.angle = 3.14159  # facing completely AWAY from dummy
-        hp_before = dummy.hp
+        ronin = next(e for e in engine.enemies if e.kind == "ronin")
+        engine.player.x = ronin.x - 1.2
+        engine.player.y = ronin.y
+        engine.player.angle = 3.14159  # facing completely AWAY from ronin
+        hp_before = ronin.hp
         self.assertTrue(engine.use_skill_slot("2"))
-        self.assertLess(dummy.hp, hp_before)
+        self.assertLess(ronin.hp, hp_before)
         _assert_pure_ascii_no_grid(self, renderer.render_frame(engine, 100, 30), "Whirlwind VFX")
 
         # [3] Spirit Wave: fires piercing 3D projectile that travels & hits enemy!
         engine.player.ki = 100.0
-        engine.player.angle = 0.0  # face dummy
-        hp_before = dummy.hp
+        engine.player.angle = 0.0  # face ronin
+        ronin.hp = 120
+        hp_before = ronin.hp
         self.assertTrue(engine.use_skill_slot("3"))
         self.assertEqual(len(engine.projectiles), 1)
         _assert_pure_ascii_no_grid(self, renderer.render_frame(engine, 100, 30), "Spirit Wave 3D projectile")
         for _ in range(10):
             engine.update(0.05)
-        self.assertLess(dummy.hp, hp_before)
+        self.assertLess(ronin.hp, hp_before)
 
         # [4] Shadow Step: cloaks Samurai, drops enemy aggro & arms 2x Ambush Crit!
         engine.player.ki = 100.0
-        ronin = next(e for e in engine.enemies if e.kind == "ronin")
         ronin.alerted = True
         self.assertTrue(engine.use_skill_slot("4"))
         self.assertGreater(engine.shadow_cloak_timer, 0.0)

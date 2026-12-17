@@ -356,38 +356,38 @@ def format_katana_card(katana: KatanaConfig, width: int = 86) -> str:
     w = max(68, min(width, 98))
 
     lines: List[str] = [
-        f"\x1b[38;2;248;206;62m{'=' * w}\x1b[0m",
-        f"\x1b[38;2;255;110;126m{f'KENSEI BLADE DOSSIER : {katana.name.upper()}  [{katana.rank_title}]'.center(w)}\x1b[0m",
-        f"\x1b[38;2;248;206;62m{'=' * w}\x1b[0m",
+        f"\x1b[38;2;240;240;240m{'=' * w}\x1b[0m",
+        f"\x1b[38;2;252;252;252m{f'KENSEI BLADE DOSSIER : {katana.name.upper()}  [{katana.rank_title}]'.center(w)}\x1b[0m",
+        f"\x1b[38;2;240;240;240m{'=' * w}\x1b[0m",
     ]
     lines.extend(ui._render_live_katana_preview(engine, w))
-    lines.append(f"\x1b[38;2;92;98;120m{'-' * w}\x1b[0m")
+    lines.append(f"\x1b[38;2;92;92;92m{'-' * w}\x1b[0m")
 
     def stat_bar(lvl: int) -> str:
         return "[" + ("#" * lvl) + ("-" * (MAX_UPGRADE_LEVEL - lvl)) + f"] Lv.{lvl}/{MAX_UPGRADE_LEVEL}"
 
     lines.extend([
-        f"  \x1b[38;2;240;244;252mBlade Steel :\x1b[0m \x1b[38;2;152;226;255m{katana.steel.name:<22}\x1b[0m  \x1b[38;2;240;244;252mSharpness :\x1b[0m \x1b[38;2;96;255;168m{stat_bar(katana.sharpness)}\x1b[0m",
-        f"  \x1b[38;2;240;244;252mElem. Aura  :\x1b[0m \x1b[38;2;255;166;204m{katana.aura.name:<22}\x1b[0m  \x1b[38;2;240;244;252mReach     :\x1b[0m \x1b[38;2;96;255;168m{stat_bar(katana.reach)}\x1b[0m",
-        f"  \x1b[38;2;240;244;252mTsuba Guard :\x1b[0m \x1b[38;2;248;206;62m{katana.tsuba.name:<22}\x1b[0m  \x1b[38;2;240;244;252mSwiftness :\x1b[0m \x1b[38;2;96;255;168m{stat_bar(katana.swiftness)}\x1b[0m",
-        f"  \x1b[38;2;240;244;252mTsuka Wrap  :\x1b[0m \x1b[38;2;200;210;230m{katana.tsuka.name:<22}\x1b[0m  \x1b[38;2;240;244;252mSpirit    :\x1b[0m \x1b[38;2;96;255;168m{stat_bar(katana.spirit)}\x1b[0m",
-        f"\x1b[38;2;92;98;120m{'-' * w}\x1b[0m",
-        f"  \x1b[38;2;248;206;62mSlash DMG: {katana.slash_damage}   |   Iaijutsu Dash DMG: {katana.dash_damage}   |   Reach: {katana.attack_reach:.2f}m   |   Swing: {katana.swing_cooldown:.2f}s\x1b[0m",
-        f"  \x1b[38;2;152;158;178mRun `kensei forge` to customize, `kensei skills` for Bushido arts, or `kensei` to play!\x1b[0m",
-        f"\x1b[38;2;248;206;62m{'=' * w}\x1b[0m",
+        f"  \x1b[38;2;232;232;232mBlade Steel :\x1b[0m \x1b[38;2;204;204;204m{katana.steel.name:<22}\x1b[0m  \x1b[38;2;232;232;232mSharpness :\x1b[0m \x1b[38;2;244;244;244m{stat_bar(katana.sharpness)}\x1b[0m",
+        f"  \x1b[38;2;232;232;232mElem. Aura  :\x1b[0m \x1b[38;2;204;204;204m{katana.aura.name:<22}\x1b[0m  \x1b[38;2;232;232;232mReach     :\x1b[0m \x1b[38;2;244;244;244m{stat_bar(katana.reach)}\x1b[0m",
+        f"  \x1b[38;2;232;232;232mTsuba Guard :\x1b[0m \x1b[38;2;204;204;204m{katana.tsuba.name:<22}\x1b[0m  \x1b[38;2;232;232;232mSwiftness :\x1b[0m \x1b[38;2;244;244;244m{stat_bar(katana.swiftness)}\x1b[0m",
+        f"  \x1b[38;2;232;232;232mTsuka Wrap  :\x1b[0m \x1b[38;2;204;204;204m{katana.tsuka.name:<22}\x1b[0m  \x1b[38;2;232;232;232mSpirit    :\x1b[0m \x1b[38;2;244;244;244m{stat_bar(katana.spirit)}\x1b[0m",
+        f"\x1b[38;2;92;92;92m{'-' * w}\x1b[0m",
+        f"  \x1b[38;2;226;226;226mSlash DMG: {katana.slash_damage}   |   Iaijutsu Dash DMG: {katana.dash_damage}   |   Reach: {katana.attack_reach:.2f}m   |   Swing: {katana.swing_cooldown:.2f}s\x1b[0m",
+        f"  \x1b[38;2;148;148;148mRun `kensei forge` to customize, `kensei skills` for Bushido arts, or `kensei` to play!\x1b[0m",
+        f"\x1b[38;2;240;240;240m{'=' * w}\x1b[0m",
     ])
     return "\n".join(lines)
 
 
 def format_realms_guide() -> str:
     lines = [
-        "\x1b[38;2;248;206;62m=== KENSEI : THE THREE REALMS ===\x1b[0m",
+        "\x1b[38;2;248;248;248m=== KENSEI : THE THREE REALMS ===\x1b[0m",
         "",
     ]
     for idx, r in enumerate(REALMS, start=1):
-        lines.append(f"\x1b[38;2;255;116;132m[{idx}] {r.name}\x1b[0m")
-        lines.append(f"    \x1b[38;2;215;222;238m{r.subtitle}\x1b[0m")
-        lines.append(f"    \x1b[38;2;138;146;166mLaunch directly: `kensei play --realm {idx}`\x1b[0m")
+        lines.append(f"\x1b[38;2;238;238;238m[{idx}] {r.name}\x1b[0m")
+        lines.append(f"    \x1b[38;2;186;186;186m{r.subtitle}\x1b[0m")
+        lines.append(f"    \x1b[38;2;132;132;132mLaunch directly: `kensei play --realm {idx}`\x1b[0m")
         lines.append("")
     return "\n".join(lines)
 

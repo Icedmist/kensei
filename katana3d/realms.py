@@ -1,4 +1,4 @@
-"""Japanese 3D realm maps and sky/lighting themes for KATANA TERMINAL 3D."""
+"""Japanese 3D realm maps in Kurosawa Noir Black & White for KENSEI."""
 
 from dataclasses import dataclass
 from typing import List, Tuple
@@ -18,49 +18,48 @@ class RealmDef:
     floor_far: RGB
     fog_rgb: RGB
     ambient: float
-    petals: bool  # Drifting cherry blossoms / embers in the sky
+    petals: bool  # Drifting pale ash / rain / snow motes
     petal_rgb: RGB
 
 
 # Tile legend:
 # '#' = Castle Stone Wall
 # 'S' = Shoji Paper Screen Wall
-# 'T' = Vermilion Torii / Lacquered Pillar Wall
+# 'T' = Lacquered Shrine Pillar Wall
 # 'B' = Bamboo Grove Wall
 # 'O' = Obsidian Fortress Wall
-# '.' = Open courtyard / tatami floor
+# '.' = Open courtyard / stone floor
 # 'P' = Player Spawn
 # 'F' = Forge Shrine Anvil (interactive 20% discount + heal when nearby)
-# 'D' = Bamboo Training Dummy (slash to test combos & earn Koban)
-# 'R' = Ronin Swordsman
-# 'N' = Shadow Ninja
-# 'I' = Crimson Oni Demon (drops Spirit Orb)
+# 'R' = Rogue Ronin Swordsman (real duelist)
+# 'N' = Shadow Ninja Assassin
+# 'I' = Oni Demon Brute (drops Spirit Orb)
 # 'X' = Kurogane, Demon Shogun (Final Boss)
 # 'C' = Koban Treasure Chest
 # 'Q' = Spirit Orb
 # 'H' = Healing Tea Bowl
-# 'J' = Sacred Jade Seal (unlocks Torii Gate 'G')
+# 'J' = Sacred Seal (unlocks Torii Gate 'G')
 # 'G' = Torii Realm Gate (exit to next realm)
 
 REALMS: List[RealmDef] = [
     RealmDef(
-        name="REALM I: SAKURA COURTYARD",
-        subtitle="Test your blade, visit the Forge Shrine (F), claim the Jade Seal (J) & enter the Torii Gate (G)",
+        name="REALM I: MOONLIT COURTYARD",
+        subtitle="Duel real Ronin in the monochrome mist, claim the Seal (J) & reach the Torii Gate (G)",
         player_start=(2.5, 2.5, 0.0),
-        sky_top=(14, 18, 42),
-        sky_horizon=(68, 42, 74),
-        floor_near=(96, 86, 74),
-        floor_far=(30, 28, 36),
-        fog_rgb=(26, 22, 38),
-        ambient=0.72,
+        sky_top=(12, 12, 12),
+        sky_horizon=(64, 64, 64),
+        floor_near=(136, 136, 136),
+        floor_far=(28, 28, 28),
+        fog_rgb=(18, 18, 18),
+        ambient=0.82,
         petals=True,
-        petal_rgb=(255, 172, 206),
+        petal_rgb=(215, 215, 215),
         grid=[
             "BBBBBBBBBBBBBBBBBB",
             "B..C..B....S.....B",
-            "B.P.D.B..T...T.R.B",
-            "B...F....S...S...B",
-            "B..D..B..T...T...B",
+            "B.P...B..T...T.R.B",
+            "B...F.R..S...S...B",
+            "B.....B..T...T...B",
             "BBB.BBB....S..C..B",
             "B.....S.SSSS.S...B",
             "B.T.T.S....R.S.H.B",
@@ -75,17 +74,17 @@ REALMS: List[RealmDef] = [
         ],
     ),
     RealmDef(
-        name="REALM II: CRIMSON PAGODA",
-        subtitle="Shadow Ninjas and Crimson Oni guard the lantern halls",
+        name="REALM II: ASH PAGODA",
+        subtitle="Shadow Ninjas and Oni duelists stalk the lantern corridors",
         player_start=(1.5, 1.5, 0.0),
-        sky_top=(28, 10, 18),
-        sky_horizon=(112, 36, 32),
-        floor_near=(108, 74, 54),
-        floor_far=(34, 18, 22),
-        fog_rgb=(36, 16, 20),
-        ambient=0.64,
+        sky_top=(10, 10, 10),
+        sky_horizon=(56, 56, 56),
+        floor_near=(124, 124, 124),
+        floor_far=(24, 24, 24),
+        fog_rgb=(14, 14, 14),
+        ambient=0.76,
         petals=True,
-        petal_rgb=(255, 128, 52),
+        petal_rgb=(196, 196, 196),
         grid=[
             "TTTTTTTTTTTTTTTTTT",
             "TP..C..T....N..C.T",
@@ -107,16 +106,16 @@ REALMS: List[RealmDef] = [
     ),
     RealmDef(
         name="REALM III: SHOGUN'S OBSIDIAN KEEP",
-        subtitle="Forge your ultimate blade and defeat Kurogane, the Demon Shogun",
+        subtitle="Stain the monochrome fortress crimson — slay Kurogane, the Demon Shogun",
         player_start=(1.5, 8.5, 0.0),
-        sky_top=(10, 12, 26),
-        sky_horizon=(52, 28, 72),
-        floor_near=(74, 72, 84),
-        floor_far=(18, 16, 28),
-        fog_rgb=(20, 16, 34),
-        ambient=0.60,
+        sky_top=(8, 8, 8),
+        sky_horizon=(48, 48, 48),
+        floor_near=(112, 112, 112),
+        floor_far=(20, 20, 20),
+        fog_rgb=(12, 12, 12),
+        ambient=0.72,
         petals=True,
-        petal_rgb=(196, 138, 255),
+        petal_rgb=(184, 184, 184),
         grid=[
             "OOOOOOOOOOOOOOOOOOOO",
             "O..C..O...N...O.Q.GO",
