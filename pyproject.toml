@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "katana-terminal-3d"
+version = "1.0.0"
+description = "HD TrueColor 3D Samurai Raycaster & Katana Forge RPG in the Terminal"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "icedmist", email = "talk2icedmist@gmail.com"}]
+
+[project.scripts]
+katana3d = "katana3d.play:main"
