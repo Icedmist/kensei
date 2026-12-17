@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kensei"
-version = "2.1.0"
+version = "2.2.0"
 description = "KENSEI (Sword Saint) — Full-Screen 3D Pure-ASCII Samurai & Customizable Katana Forge CLI"
 readme = "README.md"
 requires-python = ">=3.9"

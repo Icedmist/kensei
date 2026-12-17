@@ -39,6 +39,7 @@ cd kensei
 | `kensei play --view 3rd` | Start in `3rd`-person (visible Samurai) or `1st`-person (blade close-up) |
 | `kensei play --fresh` | Start with a fresh starter Tamahagane katana |
 | `kensei forge` | Open straight into the interactive **Katana Forge & Customization** screen |
+| `kensei skills` | Print your **Samurai Skill Tree & Bushido Arts** dossier (`--open` launches interactive Skill Dojo) |
 | `kensei katana` *(or `status`)* | Print your saved Katana's pure-ASCII dossier card & stats |
 | `kensei realms` | List all 3 Japanese Realms & launch shortcuts |
 | `kensei demo` | Watch an automated full-screen 3D ASCII Samurai flythrough |
@@ -75,11 +76,16 @@ KENSEI dynamically detects your terminal's live resolution (including live windo
 | `W` / `S` or `Up` / `Down` | Walk forward / backward (animated Samurai stride) |
 | `A` / `D` | Strafe left / right |
 | `Left` / `Right` or `Q` / `E` | Turn camera |
-| `Space` | **3-Hit Katana Combo Slash** with sweeping ASCII slash arcs |
-| `C` or `Enter` | **Iaijutsu Dash-Slash** (high-speed lunge with invulnerability & speed lines) |
-| `G` | **Guard & Perfect Parry** (blocks 80% DMG; timed parry reflects damage, stuns foe, +25 Koban) |
+| `Space` | **3-Hit Katana Combo Slash** (builds **Ki** + procs Ambush/Precision Crits) |
+| `1` *(or `C` / `Enter`)* | **Skill `[1]` Iaijutsu Flash** — Forward dash-slash with i-frames (18 Ki) |
+| `2` | **Skill `[2]` Whirlwind Cleave** — 360° cyclone slash hitting all surrounding foes (28 Ki) |
+| `3` | **Skill `[3]` Spirit Wave** — Fires a piercing 3D crescent wave down the corridor (24 Ki) |
+| `4` | **Skill `[4]` Shadow Step** — Smoke-vanish cloak (+45% speed, stealth, next slash = 2× Ambush Crit!) (24 Ki) |
+| `5` | **Skill `[5]` Dragon Tempest (ULT)** — Screen-shaking elemental storm blasting & stunning all visible foes (60 Ki) |
+| `G` | **Guard & Perfect Parry** (blocks 80% DMG; timed parry reflects damage, stuns foe, +25 Koban +30 Ki) |
 | `T` | **Flourish & Inspect Blade** (Samurai extends your customized Katana across screen) |
 | `U` or `Tab` | Open **Katana Forge & Customization Menu** (20% discount & full heal near Forge Shrines `F`) |
+| `K` | Open **Bushido Skill Dojo / Skill Tree** (spend Skill Points on Active Arts & Passive Disciplines) |
 | `V` | Toggle **Camera View** (`3rd`-Person Visible Samurai ↔ `1st`-Person Blade Close-Up) |
 | `P` | Cycle **Quality Preset** live (`AUTO` → `LOW` → `MEDIUM` → `HIGH` → `ULTRA`) |
 | `H` | Toggle **In-Game Samurai Manual & Help Overlay** |
@@ -87,6 +93,29 @@ KENSEI dynamically detects your terminal's live resolution (including live windo
 | `M` | Toggle Live ASCII Minimap |
 | `R` | Restart Run (keeps your forged Katana) |
 | `Esc` or `X` | Quit cleanly (restores your terminal screen) |
+
+---
+
+## Full Samurai Skill Sets (`[1]`–`[5]` & `[K]` Skill Dojo)
+
+Defeating enemies, breaking training dummies, opening chests, landing Perfect Parries, and clearing realms awards **XP** and **Skill Points (SP)** (starting with **2 free SP** and all 5 Active Arts ready at Lv.1!). Your progression auto-saves to `~/.config/kensei/skills.json`.
+
+### Active Combat Arts (Hotkeys `[1]`–`[5]`, Upgradable Lv. 1–5)
+| Slot | Art | Japanese | Base Ki | Effect |
+|---|---|---|---|---|
+| `[1]` | **Iaijutsu Flash** | *Iai-Giri* | 18 Ki | Lightning forward lunge with invulnerability frames & wide cleave |
+| `[2]` | **Whirlwind Cleave** | *Tatsumaki-Giri* | 28 Ki | 360° spinning cyclone slash knocking back every surrounding foe |
+| `[3]` | **Spirit Wave** | *Kenshin-Ha* | 24 Ki | Piercing 3D crescent energy wave flying down corridors & proccing elemental effects |
+| `[4]` | **Shadow Step** | *Kage-Bunshin* | 24 Ki | Smoke blink + stealth cloak (+45% speed, drops aggro, next slash = **2.0× Ambush Crit**) |
+| `[5]` | **Dragon Tempest** | *Ryu-no-Arashi* | 60 Ki | **ULTIMATE:** Massive elemental lightning/flame/sakura storm blasting & stunning all visible foes |
+
+### Passive Bushido Disciplines (Upgradable Lv. 0–5 via `[K]`)
+| Discipline | Japanese | Per-Level Bonus |
+|---|---|---|
+| **Iron Body** | *Tetsushin* | +20 Max HP & +1.5 HP/sec meditation regen |
+| **Flowing Water** | *Mizu-no-Kokoro* | +15% Ki gain & -8% Skill Ki costs |
+| **Way of the Gale** | *Hayate* | +10% Move/Strafe speed & -8% Skill cooldowns |
+| **Lethal Precision** | *Zanshin* | +10% Critical Hit chance (2.0× DMG) & +20% Parry counter damage |
 
 ---
 
