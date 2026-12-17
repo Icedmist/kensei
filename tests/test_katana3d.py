@@ -32,6 +32,8 @@ from katana3d.katana import (
 from katana3d.play import format_katana_card, format_realms_guide, main as cli_main
 from katana3d.realms import REALMS
 from katana3d.renderer import AsciiRenderer, QUALITY_MODES
+from katana3d.skills import ACTIVE_SKILLS, PASSIVE_SKILLS, SamuraiSkillSet
+from katana3d.skills_ui import SkillsUI, format_skills_dossier
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
@@ -323,12 +325,102 @@ class TestKensei(unittest.TestCase):
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
                     self.assertEqual(cli_main(["katana"]), 0)
+                    self.assertEqual(cli_main(["skills"]), 0)
                     self.assertEqual(cli_main(["realms"]), 0)
                     self.assertEqual(cli_main(["preview", "-q", "ultra", "--width", "90", "--height", "26"]), 0)
                     self.assertEqual(cli_main(["reset"]), 0)
                 self.assertFalse(os.path.exists(os.environ["KENSEI_SAVE_PATH"]))
             finally:
                 os.environ.pop("KENSEI_SAVE_PATH", None)
+
+    def test_full_samurai_skill_sets_leveling_and_combat_arts(self) -> None:
+        skills = SamuraiSkillSet()
+        self.assertEqual(skills.level, 1)
+        self.assertEqual(skills.skill_points, 2)
+
+        # Grant XP -> level up & earn SP
+        gained = skills.add_xp(130)
+        self.assertEqual(gained, 1)
+        self.assertEqual(skills.level, 2)
+        self.assertEqual(skills.skill_points, 3)
+
+        # Upgrade Iron Body passive & Whirlwind active
+        ok, _ = skills.upgrade_skill("iron_body")
+        self.assertTrue(ok)
+        self.assertGreater(skills.bonus_max_hp, 10)
+        ok, _ = skills.upgrade_skill("whirlwind")
+        self.assertTrue(ok)
+        self.assertEqual(skills.skill_level("whirlwind"), 2)
+
+        # JSON round-trip persistence
+        with tempfile.TemporaryDirectory() as tmp:
+            sp_path = os.path.join(tmp, "skills.json")
+            skills.save_to_file(sp_path)
+            loaded = SamuraiSkillSet.load_from_file(sp_path)
+            self.assertEqual(loaded.level, 2)
+            self.assertEqual(loaded.skill_level("iron_body"), 1)
+            self.assertEqual(loaded.skill_level("whirlwind"), 2)
+
+        engine = SamuraiEngine(realm_index=0, skills=skills, rng_seed=7)
+        renderer = AsciiRenderer(quality="high")
+        self.assertEqual(engine.player.max_hp, 120 + skills.bonus_max_hp)
+
+        # [2] Whirlwind Cleave: 360-degree hit strikes enemy BEHIND the Samurai!
+        dummy = next(e for e in engine.enemies if e.kind == "dummy")
+        engine.player.x = dummy.x - 1.2
+        engine.player.y = dummy.y
+        engine.player.angle = 3.14159  # facing completely AWAY from dummy
+        hp_before = dummy.hp
+        self.assertTrue(engine.use_skill_slot("2"))
+        self.assertLess(dummy.hp, hp_before)
+        _assert_pure_ascii_no_grid(self, renderer.render_frame(engine, 100, 30), "Whirlwind VFX")
+
+        # [3] Spirit Wave: fires piercing 3D projectile that travels & hits enemy!
+        engine.player.ki = 100.0
+        engine.player.angle = 0.0  # face dummy
+        hp_before = dummy.hp
+        self.assertTrue(engine.use_skill_slot("3"))
+        self.assertEqual(len(engine.projectiles), 1)
+        _assert_pure_ascii_no_grid(self, renderer.render_frame(engine, 100, 30), "Spirit Wave 3D projectile")
+        for _ in range(10):
+            engine.update(0.05)
+        self.assertLess(dummy.hp, hp_before)
+
+        # [4] Shadow Step: cloaks Samurai, drops enemy aggro & arms 2x Ambush Crit!
+        engine.player.ki = 100.0
+        ronin = next(e for e in engine.enemies if e.kind == "ronin")
+        ronin.alerted = True
+        self.assertTrue(engine.use_skill_slot("4"))
+        self.assertGreater(engine.shadow_cloak_timer, 0.0)
+        self.assertTrue(engine.ambush_ready)
+        self.assertFalse(ronin.alerted)
+        _assert_pure_ascii_no_grid(self, renderer.render_frame(engine, 100, 30), "Shadow Step cloak VFX")
+
+        # [5] Dragon Tempest Ultimate: hits & stuns enemies within 6.5 tiles!
+        engine.player.ki = 100.0
+        ronin.x = engine.player.x + 1.5
+        ronin.y = engine.player.y
+        ronin_hp = ronin.hp
+        self.assertTrue(engine.use_skill_slot("5"))
+        self.assertLess(ronin.hp, ronin_hp)
+        if ronin.alive:
+            self.assertGreater(ronin.stun_timer, 0.0)
+        _assert_pure_ascii_no_grid(self, renderer.render_frame(engine, 100, 30), "Dragon Tempest Ultimate VFX")
+
+        # Interactive Skill Dojo UI ([K]) & `kensei skills` dossier card
+        engine.toggle_skills()
+        self.assertTrue(engine.skills_open)
+        sui = SkillsUI()
+        _assert_pure_ascii_no_grid(self, sui.render(engine, 100, 30), "Skills Dojo Tab 1")
+        sui.handle_key("RIGHT", engine)
+        _assert_pure_ascii_no_grid(self, sui.render(engine, 100, 30), "Skills Dojo Tab 2")
+        sui.handle_key("ENTER", engine)
+        self.assertFalse(sui.handle_key("ESC", engine))
+
+        dossier = format_skills_dossier(engine.skills, width=88)
+        _assert_pure_ascii_no_grid(self, dossier, "Skills CLI Dossier")
+        self.assertIn("WHIRLWIND CLEAVE".lower(), dossier.lower())
+        self.assertIn("DRAGON TEMPEST".lower(), dossier.lower())
 
 
 if __name__ == "__main__":

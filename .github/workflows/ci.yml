@@ -21,6 +21,7 @@ jobs:
           python3 play.py --version
           python3 play.py realms > /dev/null
           python3 play.py katana > /dev/null
+          python3 play.py skills > /dev/null
           python3 play.py preview --quality low --width 80 --height 24 > /dev/null
           python3 play.py preview --quality high --width 120 --height 36 > /dev/null
           python3 play.py preview --quality ultra --width 160 --height 44 > /dev/null

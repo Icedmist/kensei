@@ -590,6 +590,27 @@ def _build_ascii_sprites() -> Dict[str, AsciiSprite]:
         v_offset=-0.04,
     )
 
+    sp["spirit_wave"] = _make_sprite(
+        [
+            r"   ..---..   ",
+            r"  / *===* \  ",
+            r" ((@*****@)) ",
+            r"  \ *===* /  ",
+            r"   ''---''   ",
+        ],
+        [
+            r"   GGGGGGG   ",
+            r"  G CCCCC G  ",
+            r" CCW*****WCC ",
+            r"  G CCCCC G  ",
+            r"   GGGGGGG   ",
+        ],
+        {"G": (92, 232, 255), "C": (182, 248, 255), "W": (255, 255, 255), "*": (255, 236, 126)},
+        glow_keys="GCW*",
+        scale=0.58,
+        v_offset=0.0,
+    )
+
     return sp
 
 

@@ -17,6 +17,7 @@ from katana3d.ascii_sprites import (
 )
 from katana3d.engine import SamuraiEngine, normalize_angle
 from katana3d.katana import KatanaConfig
+from katana3d.skills import ACTIVE_SKILLS
 from katana3d.textures import (
     FLOOR_TEX_SIZE,
     FLOOR_TEXTURES,
@@ -272,9 +273,15 @@ class AsciiRenderer:
         # 4. Render Depth-Sorted Z-Buffered Pure-ASCII World Sprites
         self._draw_world_sprites(engine, chars, colors, z_buffer, width, view_rows, horizon, fov)
 
-        # 5. Sweeping Elemental ASCII Slash Arc & Dash Speed Lines
+        # 5. Active Skill Visual Effects: Dash, Whirlwind Cyclone, Shadow Cloak, Dragon Tempest & Slash Arc
         if engine.dash_timer > 0.0:
             self._draw_dash_speedlines(engine, chars, colors, width, view_rows)
+        if engine.whirlwind_timer > 0.0:
+            self._draw_whirlwind_effect(engine, chars, colors, width, view_rows)
+        if engine.shadow_cloak_timer > 0.0:
+            self._draw_shadow_wisps(engine, chars, colors, width, view_rows)
+        if engine.tempest_timer > 0.0:
+            self._draw_dragon_tempest_effect(engine, chars, colors, width, view_rows)
         if engine.swing_timer > 0.0:
             self._draw_slash_arc(engine, chars, colors, width, view_rows, is_ultra)
         if engine.hit_flash > 0.0:
@@ -548,6 +555,14 @@ class AsciiRenderer:
             bob = math.sin(t_now * 3.8 + p.x) * (0.04 if p.kind in ("orb", "seal") else 0.0)
             items.append((dist, p.x, p.y, ASCII_SPRITES[p.kind], bob, False, None, None, ""))
 
+        # Flying 3D Spirit Wave Projectiles ([3])
+        aura_col = engine.katana.aura.slash_trail_rgb
+        for proj in engine.projectiles:
+            if not proj.alive:
+                continue
+            dist = math.hypot(proj.x - player.x, proj.y - player.y)
+            items.append((dist, proj.x, proj.y, ASCII_SPRITES["spirit_wave"], 0.0, False, aura_col, None, ""))
+
         gx, gy = engine.gate_pos
         gate_dist = math.hypot(gx - player.x, gy - player.y)
         boss_alive = any(e.alive and e.kind == "shogun" for e in engine.enemies)
@@ -667,7 +682,8 @@ class AsciiRenderer:
             # Step proudly toward center during Sword Flourish / Inspect!
             base_x = (width - draw_w) // 2 - (4 * scale)
 
-        # Draw the Samurai character!
+        # Draw the Samurai character (ethereal violet-mist tint during Shadow Step Cloak!)
+        cloaked = engine.shadow_cloak_timer > 0.0
         for r in range(draw_h):
             sy = base_y + r
             if not (0 <= sy < view_rows):
@@ -684,8 +700,13 @@ class AsciiRenderer:
                 if ch == " ":
                     continue
                 ckey = col_str[pc]
-                chars[sy][sx] = ch
-                colors[sy][sx] = SAMURAI_PALETTE.get(ckey, (220, 224, 236))
+                base_col = SAMURAI_PALETTE.get(ckey, (220, 224, 236))
+                if cloaked:
+                    chars[sy][sx] = ":" if (r + c) % 3 == 0 else ch
+                    colors[sy][sx] = _lerp_rgb(base_col, (148, 96, 224), 0.65)
+                else:
+                    chars[sy][sx] = ch
+                    colors[sy][sx] = base_col
 
         # Now draw the Samurai's CUSTOMIZED & UPGRADED Katana directly attached to his hand!
         hand_x = base_x + pose.hand_col * scale
@@ -897,6 +918,69 @@ class AsciiRenderer:
                 chars[y][rx] = "=" if x % 2 == 0 else "-"
                 colors[y][rx] = col
 
+    def _draw_whirlwind_effect(
+        self,
+        engine: SamuraiEngine,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        width: int,
+        view_rows: int,
+    ) -> None:
+        """360-degree swirling ASCII cyclone rings for Skill [2] Whirlwind Cleave."""
+        col = engine.katana.aura.slash_trail_rgb
+        phase = engine.elapsed_time * 26.0
+        cx, cy = width // 2, int(view_rows * 0.56)
+        glyphs = ("~", "=", "-", "/", "\\", "*")
+        for ring in range(2, 5):
+            rx = int(width * 0.09 * ring)
+            ry = max(2, int(view_rows * 0.08 * ring))
+            for i in range(28):
+                ang = (i / 28.0) * 2.0 * math.pi + phase * (1 if ring % 2 == 0 else -1)
+                x = int(cx + math.cos(ang) * rx)
+                y = int(cy + math.sin(ang) * ry)
+                if 0 <= x < width and 0 <= y < view_rows:
+                    chars[y][x] = glyphs[(i + ring) % len(glyphs)]
+                    colors[y][x] = (255, 255, 255) if i % 7 == 0 else col
+
+    def _draw_shadow_wisps(
+        self,
+        engine: SamuraiEngine,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        width: int,
+        view_rows: int,
+    ) -> None:
+        """Ethereal drifting shadow-cloak wisps around screen edges during Skill [4]."""
+        t = engine.elapsed_time
+        for i in range(16):
+            side_x = (i * 5) % max(4, width // 6)
+            x = side_x if i % 2 == 0 else (width - 1 - side_x)
+            y = int((i * 3.7 + t * 5.0) % max(3, view_rows - 2)) + 1
+            if 0 <= x < width and 0 <= y < view_rows:
+                chars[y][x] = "~" if i % 2 == 0 else "("
+                colors[y][x] = (176, 118, 255)
+
+    def _draw_dragon_tempest_effect(
+        self,
+        engine: SamuraiEngine,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        width: int,
+        view_rows: int,
+    ) -> None:
+        """Ultimate Skill [5] Dragon Tempest cascading elemental ASCII storm arcs."""
+        t = engine.elapsed_time * 30.0
+        c1 = engine.katana.aura.particle_rgb if engine.katana.aura_id != "none" else (255, 224, 86)
+        c2 = engine.katana.aura.glow_rgb if engine.katana.aura_id != "none" else (112, 236, 255)
+        for bolt in range(6):
+            bx = int(((bolt + 0.5) / 6.0) * width + math.sin(t + bolt * 2.1) * 6.0)
+            for y in range(1, view_rows - 1):
+                jitter = int(math.sin(y * 0.7 + t + bolt) * 3.0)
+                x = bx + jitter
+                if 0 <= x < width:
+                    chars[y][x] = "*" if (y + bolt) % 4 == 0 else ("/" if jitter < 0 else "\\")
+                    colors[y][x] = (255, 255, 255) if y % 5 == 0 else (c1 if bolt % 2 == 0 else c2)
+
     def _draw_hit_sparks(
         self,
         engine: SamuraiEngine,
@@ -946,10 +1030,12 @@ class AsciiRenderer:
             chars[cy][cx] = "+"
             colors[cy][cx] = engine.katana.aura.particle_rgb if engine.katana.aura_id != "none" else (142, 236, 255)
 
-        # Crisp ASCII border flash on damage, parry, or pickup
+        # Crisp ASCII border flash on damage, parry, level-up, or pickup
         flash: Optional[Tuple[str, RGB]] = None
         if engine.damage_flash > 0.0:
             flash = ("!", (240, 56, 60))
+        elif engine.level_up_flash > 0.0:
+            flash = ("*", (255, 218, 72))
         elif engine.parry_flash > 0.0:
             flash = ("*", (255, 224, 72))
         elif engine.pickup_flash > 0.0:
@@ -1061,53 +1147,66 @@ class AsciiRenderer:
     ) -> List[str]:
         p = engine.player
         k = engine.katana
+        s = engine.skills
         hp_bar = _bar(p.hp, p.max_hp, 8 if compact else 10)
-        hp_rgb = "72;235;112" if p.hp > 60 else ("248;212;62" if p.hp > 30 else "245;68;68")
-        dash_ready = "READY" if engine.dash_cooldown <= 0.0 else f"{engine.dash_cooldown:3.1f}s"
-        dash_rgb = "96;240;255" if engine.dash_cooldown <= 0.0 else "140;145;160"
+        hp_rgb = "72;235;112" if p.hp > p.max_hp * 0.5 else ("248;212;62" if p.hp > p.max_hp * 0.25 else "245;68;68")
+        ki_bar = _bar(int(p.ki), int(p.max_ki), 6 if compact else 8)
         qual_tag = f"AUTO({active_qual.upper()})" if self.quality_setting == "auto" else active_qual.upper()
         cam_tag = "3RD" if engine.camera_mode == "3rd" else "1ST"
 
         if compact:
             l1 = (
-                f"\x1b[38;2;{hp_rgb}mHP:{p.hp:3d}\x1b[0m "
-                f"\x1b[38;2;248;206;62mK:{p.koban}\x1b[0m "
-                f"\x1b[38;2;126;226;255mO:{p.spirit_orbs}\x1b[0m "
-                f"\x1b[38;2;200;210;230m[{qual_tag}|{cam_tag}]\x1b[0m "
+                f"\x1b[38;2;{hp_rgb}mHP:{p.hp}\x1b[0m "
+                f"\x1b[38;2;96;232;255mKI:{int(p.ki)}\x1b[0m "
+                f"\x1b[38;2;248;206;62mLV.{s.level}(SP:{s.skill_points})\x1b[0m "
                 f"\x1b[38;2;245;82;86mFOES:{engine.remaining_hostiles()}\x1b[0m"
             )
-            l2 = f"\x1b[38;2;152;158;178m{'[WASD]Move [Spc]Slash [U]Forge [P]Qual [V]View [H]Help [Esc]Quit'[:width]}\x1b[0m"
+            l2 = f"\x1b[38;2;152;158;178m{'[1-5]Skills [Spc]Slash [U]Forge [K]Tree [P]Qual [V]View [H]Help'[:width]}\x1b[0m"
             return [l1 + "\x1b[K", l2 + "\x1b[K"]
 
         seal_txt = "\x1b[38;2;96;255;168mSEAL:YES\x1b[0m" if p.has_seal else "\x1b[38;2;130;134;148mSEAL:NO \x1b[0m"
+        sp_tag = f" \x1b[38;2;96;255;168m(SP:{s.skill_points}!)\x1b[0m" if s.skill_points > 0 else ""
+        cloak_tag = "  \x1b[38;2;196;138;255m[CLOAK:2xCRIT]\x1b[0m" if engine.shadow_cloak_timer > 0.0 else ""
         shrine_tag = "  \x1b[38;2;255;164;52m[SHRINE:-20%]\x1b[0m" if engine.near_forge_shrine() else ""
         combo_tag = f"  \x1b[38;2;255;115;175m{engine.combo_count}x COMBO\x1b[0m" if engine.combo_count >= 2 else ""
 
         sep = f"\x1b[38;2;92;98;120m{'=' * width}\x1b[0m"
         line1 = (
-            f"\x1b[38;2;{hp_rgb}mHP {hp_bar} {p.hp:3d}\x1b[0m  "
+            f"\x1b[38;2;{hp_rgb}mHP {hp_bar} {p.hp:3d}/{p.max_hp}\x1b[0m  "
+            f"\x1b[38;2;96;232;255mKI {ki_bar} {int(p.ki):3d}\x1b[0m  "
+            f"\x1b[38;2;248;206;62mLV.{s.level}\x1b[0m{sp_tag}  "
             f"\x1b[38;2;248;206;62mKOBAN:{p.koban:4d}\x1b[0m  "
             f"\x1b[38;2;126;226;255mORBS:{p.spirit_orbs:2d}\x1b[0m  "
-            f"\x1b[38;2;{dash_rgb}mDASH:{dash_ready}\x1b[0m  "
-            f"{seal_txt}  "
-            f"\x1b[38;2;186;196;222mQUAL:{qual_tag} CAM:{cam_tag}\x1b[0m"
-            f"{shrine_tag}{combo_tag}"
+            f"{seal_txt}{cloak_tag}{shrine_tag}{combo_tag}"
         )
 
-        katana_badge = (
-            f"{k.name} [{k.rank_title}] | {k.steel.name} + {k.aura.name} "
-            f"| DMG:{k.slash_damage} RCH:{k.attack_reach:.1f}"
+        # Live [1]-[5] Active Samurai Skill Hotbar!
+        skill_parts: List[str] = []
+        for act in ACTIVE_SKILLS:
+            cd = engine.skill_cooldowns.get(act.id, 0.0)
+            cost = s.ki_cost(act.id)
+            if cd > 0.0:
+                skill_parts.append(f"\x1b[38;2;118;122;138m[{act.slot}]{act.short_tag}:{cd:.1f}s\x1b[0m")
+            elif p.ki < cost:
+                skill_parts.append(f"\x1b[38;2;142;108;108m[{act.slot}]{act.short_tag}({cost})\x1b[0m")
+            else:
+                col = "255;214;72" if act.slot == "5" else "96;242;255"
+                skill_parts.append(f"\x1b[38;2;{col}m[{act.slot}]{act.short_tag}\x1b[0m")
+
+        hotbar = " ".join(skill_parts)
+        status = engine.status_message if engine.status_timer > 0.0 else (
+            f"{k.name} [{k.steel.name}+{k.aura.name}] DMG:{k.slash_damage}"
         )
-        status = engine.status_message if engine.status_timer > 0.0 else katana_badge
-        status_w = max(16, width - 29)
-        clipped = status[: status_w - 2] if len(status) > status_w - 2 else status
+        max_stat = max(12, width - 58)
         line2 = (
-            f"\x1b[38;2;240;244;252m{clipped:<{status_w}}\x1b[0m"
-            f"\x1b[38;2;248;206;62mSCORE:{engine.score:5d}\x1b[0m  "
-            f"\x1b[38;2;245;82;86mFOES:{engine.remaining_hostiles():2d}\x1b[0m"
+            f"{hotbar}  \x1b[38;2;92;98;120m|\x1b[0m  "
+            f"\x1b[38;2;240;244;252m{status[:max_stat]}\x1b[0m"
         )
 
-        controls = "[WASD]Move [Q/E|Arrows]Turn [Space]Slash [C]Dash [G]Parry [T]Flourish [U]FORGE [V]View [P]Quality [H]Help [Esc]Quit"
+        controls = (
+            f"[WASD]Move [Spc]Slash [1-5]Skills [G]Parry [T]Flourish [U]Forge [K]Skills "
+            f"[V]Cam:{cam_tag} [P]Qual:{qual_tag} [H]Help [Esc]Quit"
+        )
         line3 = f"\x1b[38;2;152;158;178m{controls[:width]}\x1b[0m"
         return [sep, line1 + "\x1b[K", line2 + "\x1b[K", line3 + "\x1b[K"]
 
@@ -1153,12 +1252,10 @@ class AsciiRenderer:
             f"\x1b[38;2;220;226;240m{'Left / Right or Q / E : Turn Camera'.center(width)}\x1b[0m",
             f"\x1b[38;2;220;226;240m{'V                     : Toggle 3rd-Person Samurai / 1st-Person Blade View'.center(width)}\x1b[0m",
             "",
-            f"\x1b[38;2;255;116;132m{'KATANA COMBAT & FORGE'.center(width)}\x1b[0m",
-            f"\x1b[38;2;220;226;240m{'Space                 : 3-Hit Katana Combo Slash'.center(width)}\x1b[0m",
-            f"\x1b[38;2;220;226;240m{'C or Enter            : Iaijutsu Dash-Slash (Forward Lunge + Invulnerability)'.center(width)}\x1b[0m",
-            f"\x1b[38;2;220;226;240m{'G                     : Guard / Perfect Parry (Reflects DMG + Stuns + 25 Koban)'.center(width)}\x1b[0m",
-            f"\x1b[38;2;220;226;240m{'T                     : Flourish & Inspect your Custom Katana'.center(width)}\x1b[0m",
-            f"\x1b[38;2;220;226;240m{'U or Tab              : Open Katana Forge (Steel, Aura, Tsuba, Tsuka, Upgrades)'.center(width)}\x1b[0m",
+            f"\x1b[38;2;255;116;132m{'SAMURAI COMBAT & SKILL ARTS ([1]-[5] & [K])'.center(width)}\x1b[0m",
+            f"\x1b[38;2;220;226;240m{'Space : 3-Hit Slash  |  G : Guard/Parry  |  T : Flourish  |  U : Katana Forge'.center(width)}\x1b[0m",
+            f"\x1b[38;2;126;236;255m{'[1] Iaijutsu Flash (Dash)  |  [2] Whirlwind Cleave (360)  |  [3] Spirit Wave (3D Arc)'.center(width)}\x1b[0m",
+            f"\x1b[38;2;196;148;255m{'[4] Shadow Step (Cloak + 2x Crit)  |  [5] Dragon Tempest (ULTIMATE)  |  [K] Skill Tree'.center(width)}\x1b[0m",
             "",
             f"\x1b[38;2;96;255;168m{'DISPLAY & QUALITY'.center(width)}\x1b[0m",
             f"\x1b[38;2;220;226;240m{'P                     : Cycle Quality (AUTO -> LOW -> MEDIUM -> HIGH -> ULTRA)'.center(width)}\x1b[0m",
