@@ -1,26 +1,45 @@
-"""KENSEI Ultra-Detailed HD TrueColor Half-Block 3D Renderer & Two-Handed Katana Viewmodel."""
+"""KENSEI Full-Screen Pure-ASCII 3D Renderer with Animated Samurai, Auto-Scaling & Quality Switching."""
 
 import math
 from typing import List, Optional, Tuple
 
+from katana3d.ascii_sprites import (
+    ASCII_SPRITES,
+    AsciiSprite,
+    SAMURAI_GUARD,
+    SAMURAI_IDLE,
+    SAMURAI_PALETTE,
+    SAMURAI_SLASH,
+    SAMURAI_TITLE_ART,
+    SAMURAI_WALK_A,
+    SAMURAI_WALK_B,
+    SamuraiPose,
+)
 from katana3d.engine import SamuraiEngine, normalize_angle
 from katana3d.katana import KatanaConfig
 from katana3d.textures import (
     FLOOR_TEX_SIZE,
     FLOOR_TEXTURES,
-    PixelSprite,
-    SPRITES,
     TEX_SIZE,
     WALL_TEXTURES,
 )
 
 RGB = Tuple[int, int, int]
-ASCII_RAMP = " .:-=+*#%@"
 
-# Precomputed fixed celestial star positions (azimuth_radians, elevation_0_to_1, brightness)
-SKY_STARS: List[Tuple[float, float, int]] = [
-    (((i * 1.6180339) % 1.0) * 2.0 * math.pi, 0.06 + ((i * 0.37) % 0.62), 185 + (i * 23) % 70)
-    for i in range(48)
+QUALITY_MODES = ("auto", "low", "medium", "high", "ultra")
+
+# Pure ASCII density ramps (strictly printable 7-bit ASCII 0x20..0x7E)
+RAMP_STANDARD = " .:-=+*#%@"
+RAMP_ULTRA = " .'`^\",:;!i~+_-?][}{1)(|/tfjrxnuvcz*#MW&8%B@$"
+
+SKY_STARS: List[Tuple[float, float, int, str]] = [
+    (
+        ((i * 1.6180339) % 1.0) * 2.0 * math.pi,
+        0.05 + ((i * 0.37) % 0.60),
+        175 + (i * 23) % 80,
+        "*" if i % 5 == 0 else ("+" if i % 3 == 0 else "."),
+    )
+    for i in range(56)
 ]
 
 
@@ -45,305 +64,467 @@ def _scale_rgb(c: RGB, factor: float) -> RGB:
     )
 
 
-def _blend_rgb(base: RGB, overlay: RGB, alpha: float) -> RGB:
-    inv = 1.0 - alpha
+def _clamp_rgb(r: float, g: float, b: float) -> RGB:
     return (
-        max(0, min(255, int(base[0] * inv + overlay[0] * alpha))),
-        max(0, min(255, int(base[1] * inv + overlay[1] * alpha))),
-        max(0, min(255, int(base[2] * inv + overlay[2] * alpha))),
+        255 if r > 255 else (0 if r < 0 else int(r)),
+        255 if g > 255 else (0 if g < 0 else int(g)),
+        255 if b > 255 else (0 if b < 0 else int(b)),
     )
 
 
-class HDRenderer:
-    """Ultra-detailed 24-bit TrueColor half-block 3D renderer for KENSEI."""
+def _wall_ascii_char(tile: str, tx: int, ty: int, lum: float, ultra: bool) -> str:
+    """Pick an expressive architectural pure-ASCII glyph for each Japanese wall material."""
+    if lum < 0.06:
+        return " "
+    if tile == "S":  # Shoji rice paper screen with wooden kumiko lattice
+        if ty >= 50:
+            return "=" if ty == 50 else ("|" if tx % 16 == 0 else "#")
+        if tx <= 2 or tx >= 61 or ty <= 2:
+            return "#"
+        if (tx % 12 == 0) and (ty % 12 == 0):
+            return "+"
+        if tx % 12 == 0:
+            return "|"
+        if ty % 12 == 0:
+            return "-"
+        return ":" if lum > 0.55 else "."
+    if tile == "B":  # Lush Bamboo Grove
+        if ty < 18 and ((tx + ty * 2) % 19 in (0, 1, 2)):
+            return "/" if (tx % 2 == 0) else "\\"
+        sx = tx % 16
+        node_y = (ty + (tx // 16) * 9) % 18
+        if sx <= 2 or sx >= 14:
+            return ":" if lum > 0.25 else " "
+        if node_y == 0:
+            return "="
+        return "|" if lum > 0.38 else "!"
+    if tile == "T":  # Vermilion Torii Lacquer Pillar with Gold Mon Crest
+        if ty <= 5 or ty >= 59:
+            return "="
+        if ty in (8, 9, 10) or ty in (54, 55):
+            return "*"
+        dist = math.hypot(tx - 32, ty - 32)
+        if 9.0 <= dist <= 11.5:
+            return "O"
+        if tx <= 5 or tx >= 58:
+            return "|"
+        return "H" if lum > 0.62 else ("#" if lum > 0.35 else ":")
+    if tile == "O":  # Obsidian Shogun Keep with glowing arcane runes
+        dist = math.hypot(tx - 32, ty - 32)
+        if 11.5 <= dist <= 13.5:
+            return "*" if (tx + ty) % 2 == 0 else "@"
+        if (ty % 16 == 0) or ((tx + (ty // 16) * 10) % 24 == 0):
+            return "_" if ty % 16 == 0 else "|"
+        return "%" if lum > 0.45 else (":" if lum > 0.22 else ".")
+    # '#' Castle Stone Masonry
+    brick_row = ty // 12
+    by = ty % 12
+    bx = (tx + (brick_row % 2) * 12) % 24
+    if by == 0:
+        return "_"
+    if bx == 0:
+        return "|"
+    ramp = RAMP_ULTRA if ultra else RAMP_STANDARD
+    idx = min(len(ramp) - 1, max(0, int(lum * len(ramp))))
+    return ramp[idx]
 
-    def __init__(self, ascii_mode: bool = False) -> None:
-        self.ascii_mode = ascii_mode
+
+class AsciiRenderer:
+    """Full-screen pure-ASCII 3D renderer with auto-resolution adaptation and quality switching."""
+
+    def __init__(self, quality: str = "auto", ascii_mode: bool = True) -> None:
+        # `ascii_mode` kept for backward-compatibility; KENSEI now defaults to pure full-screen ASCII!
+        self.quality_setting: str = quality if quality in QUALITY_MODES else "auto"
+        self.ascii_mode: bool = True
+        self.last_fps: float = 30.0
+        self.last_effective_quality: str = "high"
+
+    def set_quality(self, quality: str) -> str:
+        if quality in QUALITY_MODES:
+            self.quality_setting = quality
+        return self.quality_setting
+
+    def cycle_quality(self) -> str:
+        idx = QUALITY_MODES.index(self.quality_setting)
+        self.quality_setting = QUALITY_MODES[(idx + 1) % len(QUALITY_MODES)]
+        return self.quality_setting
+
+    def effective_quality(self, width: int, view_rows: int) -> str:
+        if self.quality_setting != "auto":
+            self.last_effective_quality = self.quality_setting
+            return self.quality_setting
+        cells = width * view_rows
+        if cells <= 2800:
+            q = "ultra"
+        elif cells <= 6200:
+            q = "high"
+        elif cells <= 11500:
+            q = "medium"
+        else:
+            q = "low"
+        self.last_effective_quality = q
+        return q
 
     def render_frame(self, engine: SamuraiEngine, term_cols: int, term_rows: int) -> str:
-        width = max(60, min(term_cols, 136))
-        hud_rows = 4
-        view_rows = max(16, min(term_rows - hud_rows - 1, 38))
+        # True FULL-SCREEN auto-adaptation (no artificial 136x38 cap!)
+        width = max(48, term_cols)
+        compact_hud = term_rows < 20 or width < 72
+        hud_rows = 2 if compact_hud else 4
+        view_rows = max(10, term_rows - hud_rows)
 
         if engine.game_over:
-            return self._render_end_screen(engine, width, view_rows + hud_rows, victory=False)
+            return self._render_end_screen(engine, width, term_rows, victory=False)
         if engine.victory:
-            return self._render_end_screen(engine, width, view_rows + hud_rows, victory=True)
+            return self._render_end_screen(engine, width, term_rows, victory=True)
+        if engine.help_open:
+            return self._render_help_overlay(engine, width, term_rows)
 
-        pw = width
-        ph = view_rows * 2 if not self.ascii_mode else view_rows
+        qual = self.effective_quality(width, view_rows)
+        is_low = qual == "low"
+        is_high_or_ultra = qual in ("high", "ultra")
+        is_ultra = qual == "ultra"
 
-        fb: List[List[RGB]] = [[(0, 0, 0)] * pw for _ in range(ph)]
-        z_buffer: List[float] = [999.0] * pw
-        wall_tops: List[int] = [ph] * pw
-        wall_bots: List[int] = [0] * pw
+        chars: List[List[str]] = [[" "] * width for _ in range(view_rows)]
+        colors: List[List[RGB]] = [[(18, 20, 28)] * width for _ in range(view_rows)]
+        z_buffer: List[float] = [999.0] * width
+        wall_tops: List[int] = [view_rows] * width
+        wall_bots: List[int] = [0] * width
 
         realm = engine.realm_def
         player = engine.player
-        fov = engine.FOV
+        # Adaptive FOV widens gracefully on ultrawide monitors
+        aspect_ratio = width / max(1.0, view_rows * 2.0)
+        fov = min(math.pi * 0.52, max(math.pi / 3.2, engine.FOV * (0.86 + 0.16 * min(2.4, aspect_ratio))))
         half_fov = fov * 0.5
-        t_now = engine.elapsed_time
 
-        bob_y = int(round(math.sin(player.walk_bob) * (1.4 if not self.ascii_mode else 0.7)))
-        horizon = max(4, min(ph - 4, (ph // 2) + bob_y))
-
-        sky_top = realm.sky_top
-        sky_hor = realm.sky_horizon
+        bob_y = int(round(math.sin(player.walk_bob) * 0.65)) if engine.is_moving else 0
+        horizon = max(3, min(view_rows - 4, (view_rows // 2) + bob_y))
         fog_rgb = realm.fog_rgb
-        lantern_boost = 0.44 if player.lantern_on else 0.0
+        lantern_boost = 0.48 if player.lantern_on else 0.0
 
-        sky_rows: List[RGB] = [
-            _lerp_rgb(sky_top, sky_hor, y / max(1, horizon))
-            for y in range(max(1, horizon + 1))
-        ]
-
-        # 1. Raycast 3D textured walls + sky background
-        for col in range(pw):
-            cam_x = (col / pw) - 0.5
+        # 1. Raycast 3D Textured ASCII Walls
+        col_step = 2 if is_low else 1
+        for col in range(0, width, col_step):
+            cam_x = (col / width) - 0.5
             ray_offset = cam_x * fov
             ray_angle = player.angle + ray_offset
 
-            hit = engine.cast_ray(player.x, player.y, ray_angle, max_dist=20.0)
+            hit = engine.cast_ray(player.x, player.y, ray_angle, max_dist=22.0)
             perp_dist = max(0.08, hit.distance * math.cos(ray_offset))
-            z_buffer[col] = perp_dist
 
-            wall_h = int((ph * 1.02) / perp_dist)
+            wall_h = int((view_rows * 1.12) / perp_dist)
             draw_start = max(0, horizon - wall_h // 2)
-            draw_end = min(ph - 1, horizon + wall_h // 2)
-            wall_tops[col] = draw_start
-            wall_bots[col] = draw_end
+            draw_end = min(view_rows - 1, horizon + wall_h // 2)
 
-            # Sky above wall
-            for y in range(0, draw_start):
-                fb[y][col] = sky_rows[min(y, len(sky_rows) - 1)]
+            tex = WALL_TEXTURES.get(hit.tile, WALL_TEXTURES["#"])
+            tx = int(hit.wall_u * TEX_SIZE) & (TEX_SIZE - 1)
+            fog_t = min(0.90, (perp_dist / 16.5) ** 1.2)
+            lantern_light = max(0.0, 1.0 - perp_dist / 9.2) * lantern_boost
+            shade = min(1.25, realm.ambient + lantern_light)
+            if hit.side == 1:
+                shade *= 0.78
 
-            # 64x64 Textured wall column
+            warm = max(0.0, 1.0 - perp_dist / 5.8) * (0.18 if player.lantern_on else 0.0)
+            wall_top_exact = horizon - wall_h // 2
+            inv_wh = TEX_SIZE / max(1, wall_h)
+            inv_f = 1.0 - fog_t
+            fr0, fr1, fr2 = fog_rgb[0] * fog_t, fog_rgb[1] * fog_t, fog_rgb[2] * fog_t
+
+            target_cols = (col, col + 1) if (col_step == 2 and col + 1 < width) else (col,)
+            for tc_idx in target_cols:
+                z_buffer[tc_idx] = perp_dist
+                wall_tops[tc_idx] = draw_start
+                wall_bots[tc_idx] = draw_end
+
             if wall_h > 0:
-                tex = WALL_TEXTURES.get(hit.tile, WALL_TEXTURES["#"])
-                tx = int(hit.wall_u * TEX_SIZE) & (TEX_SIZE - 1)
-                fog_t = min(0.92, (perp_dist / 15.5) ** 1.25)
-                lantern_light = max(0.0, 1.0 - perp_dist / 8.8) * lantern_boost
-                shade = min(1.18, realm.ambient + lantern_light)
-                if hit.side == 1:
-                    shade *= 0.80
-
-                warm = max(0.0, 1.0 - perp_dist / 5.5) * (0.16 if player.lantern_on else 0.0)
-                wall_top_exact = horizon - wall_h // 2
-                inv_wh = TEX_SIZE / max(1, wall_h)
-                inv_f = 1.0 - fog_t
-                fr0, fr1, fr2 = fog_rgb[0] * fog_t, fog_rgb[1] * fog_t, fog_rgb[2] * fog_t
-
                 for y in range(draw_start, draw_end + 1):
                     ty = int((y - wall_top_exact) * inv_wh)
                     if ty >= TEX_SIZE:
                         ty = TEX_SIZE - 1
                     elif ty < 0:
                         ty = 0
-                    tc = tex[ty][tx]
-                    r = (tc[0] * shade + warm * 62) * inv_f + fr0
-                    g = (tc[1] * shade + warm * 32) * inv_f + fr1
-                    b = (tc[2] * shade) * inv_f + fr2
-                    fb[y][col] = (
-                        255 if r > 255 else (0 if r < 0 else int(r)),
-                        255 if g > 255 else (0 if g < 0 else int(g)),
-                        255 if b > 255 else (0 if b < 0 else int(b)),
-                    )
+                    tcol = tex[ty][tx]
+                    r = (tcol[0] * shade + warm * 68) * inv_f + fr0
+                    g = (tcol[1] * shade + warm * 34) * inv_f + fr1
+                    b = (tcol[2] * shade) * inv_f + fr2
+                    rgb = _clamp_rgb(r, g, b)
+                    lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255.0
 
-        # 2. Perspective-correct 3D Textured Floor Casting!
-        self._draw_textured_floor(engine, fb, wall_bots, pw, ph, horizon)
+                    if is_low:
+                        idx = min(len(RAMP_STANDARD) - 1, max(0, int(lum * len(RAMP_STANDARD))))
+                        ch = RAMP_STANDARD[idx]
+                    else:
+                        ch = _wall_ascii_char(hit.tile, tx, ty, lum, ultra=is_ultra)
 
-        # 3. Moonlit Sky: Twinkling Stars, Full Moon, Snow-Capped Mt. Fuji & Drifting Petals!
-        self._draw_sky_vista(engine, fb, wall_tops, pw, ph, horizon)
+                    for tc_idx in target_cols:
+                        chars[y][tc_idx] = ch
+                        colors[y][tc_idx] = rgb
 
-        # 4. Depth-sorted Z-buffered 24x24 HD World Sprites
-        self._draw_world_sprites(engine, fb, z_buffer, pw, ph, horizon)
+        # 2. Render ASCII Floor (Perspective Textured in HIGH/ULTRA, Depth Lines in LOW/MEDIUM)
+        if is_high_or_ultra:
+            self._draw_textured_ascii_floor(engine, chars, colors, wall_bots, width, view_rows, horizon, fov, is_ultra)
+        else:
+            self._draw_fast_ascii_floor(engine, chars, colors, wall_bots, width, view_rows, horizon)
 
-        # 5. Sweeping Elemental Slash Arc & Hit Spark Burst
+        # 3. Render Moonlit ASCII Sky (Stars, Moon, Mt. Fuji Silhouette & Drifting Petals)
+        self._draw_ascii_sky(engine, chars, colors, wall_tops, width, view_rows, horizon, fov, qual)
+
+        # 4. Render Depth-Sorted Z-Buffered Pure-ASCII World Sprites
+        self._draw_world_sprites(engine, chars, colors, z_buffer, width, view_rows, horizon, fov)
+
+        # 5. Sweeping Elemental ASCII Slash Arc & Dash Speed Lines
+        if engine.dash_timer > 0.0:
+            self._draw_dash_speedlines(engine, chars, colors, width, view_rows)
         if engine.swing_timer > 0.0:
-            self._draw_slash_arc(engine, fb, pw, ph)
+            self._draw_slash_arc(engine, chars, colors, width, view_rows, is_ultra)
         if engine.hit_flash > 0.0:
-            self._draw_hit_sparks(engine, fb, pw, ph)
+            self._draw_hit_sparks(engine, chars, colors, width, view_rows)
 
-        # 6. Ultra-Detailed Two-Handed Armored Samurai Katana Viewmodel!
-        self._draw_hd_katana(engine, fb, pw, ph)
+        # 6. Render Visible Animated Samurai + Customized ASCII Katana! (3rd-Person default or 1st-Person)
+        if engine.camera_mode == "3rd":
+            self._draw_third_person_samurai(engine, chars, colors, width, view_rows, is_ultra)
+        else:
+            self._draw_first_person_katana(engine, chars, colors, width, view_rows, is_ultra)
 
-        # 7. Boss HP Banner (when facing Kurogane, Demon Shogun), Reticle & Flashes
-        self._draw_boss_bar_and_flashes(engine, fb, pw, ph)
+        # 7. Boss HP Banner, Reticle & Screen Border Flash
+        self._draw_overlays(engine, chars, colors, width, view_rows)
 
-        # 8. Translucent Pixel Minimap
-        if engine.show_minimap:
-            self._draw_pixel_minimap(engine, fb, pw, ph)
+        # 8. Adaptive ASCII Minimap (auto-scales or hides on very narrow terminals)
+        if engine.show_minimap and width >= 58 and view_rows >= 14:
+            self._draw_ascii_minimap(engine, chars, colors, width, view_rows)
 
-        # 9. Encode RGB framebuffer -> ANSI TrueColor Half-Blocks & append HUD
-        lines = self._encode_buffer(fb, pw, ph)
-        lines.extend(self._render_hud(engine, width))
-        return "\x1b[H" + "\n".join(lines)
+        # 9. Serialize pure-ASCII viewport (foreground TrueColor ONLY — zero background grid fill!)
+        output_lines: List[str] = []
+        for y in range(view_rows):
+            row_c = chars[y]
+            row_col = colors[y]
+            parts: List[str] = []
+            prev_rgb: Optional[RGB] = None
+            for x in range(width):
+                ch = row_c[x]
+                if ch == " ":
+                    parts.append(" ")
+                    continue
+                rgb = row_col[x]
+                if rgb != prev_rgb:
+                    parts.append(f"\x1b[38;2;{rgb[0]};{rgb[1]};{rgb[2]}m")
+                    prev_rgb = rgb
+                parts.append(ch)
+            parts.append("\x1b[0m")
+            output_lines.append("".join(parts))
 
-    def _draw_textured_floor(
+        # 10. Append Adaptive HUD
+        output_lines.extend(self._render_hud(engine, width, compact=compact_hud, active_qual=qual))
+        return "\x1b[H" + "\n".join(output_lines)
+
+    def _draw_fast_ascii_floor(
         self,
         engine: SamuraiEngine,
-        fb: List[List[RGB]],
+        chars: List[List[str]],
+        colors: List[List[RGB]],
         wall_bots: List[int],
-        pw: int,
-        ph: int,
+        width: int,
+        view_rows: int,
         horizon: int,
     ) -> None:
-        """Fast scanline perspective floor texture mapping."""
+        flr_near = engine.realm_def.floor_near
+        flr_far = engine.realm_def.floor_far
+        span = max(1, view_rows - horizon)
+        for y in range(horizon + 1, view_rows):
+            ratio = (y - horizon) / span
+            ch = "=" if ratio > 0.72 else ("-" if ratio > 0.45 else (":" if ratio > 0.22 else "."))
+            col = _lerp_rgb(flr_far, flr_near, ratio)
+            row_c = chars[y]
+            row_col = colors[y]
+            for x in range(width):
+                if y > wall_bots[x]:
+                    row_c[x] = ch
+                    row_col[x] = col
+
+    def _draw_textured_ascii_floor(
+        self,
+        engine: SamuraiEngine,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        wall_bots: List[int],
+        width: int,
+        view_rows: int,
+        horizon: int,
+        fov: float,
+        is_ultra: bool,
+    ) -> None:
         player = engine.player
         realm = engine.realm_def
         fog_rgb = realm.fog_rgb
         ftex = FLOOR_TEXTURES[engine.realm_index % len(FLOOR_TEXTURES)]
         fmask = FLOOR_TEX_SIZE - 1
 
-        half_fov = engine.FOV * 0.5
-        left_angle = player.angle - half_fov
-        right_angle = player.angle + half_fov
-        lx, ly = math.cos(left_angle), math.sin(left_angle)
-        rx, ry = math.cos(right_angle), math.sin(right_angle)
+        half_fov = fov * 0.5
+        lx, ly = math.cos(player.angle - half_fov), math.sin(player.angle - half_fov)
+        rx, ry = math.cos(player.angle + half_fov), math.sin(player.angle + half_fov)
         dx_ray = rx - lx
         dy_ray = ry - ly
 
-        proj_z = ph * 0.51
+        proj_z = view_rows * 0.56
         px0, py0 = player.x, player.y
         lantern_on = player.lantern_on
         ambient = realm.ambient
 
-        for y in range(horizon + 1, ph):
+        for y in range(horizon + 1, view_rows):
             p = y - horizon
             row_dist = proj_z / p
-            fog_t = min(0.92, (row_dist / 13.5) ** 1.2)
+            fog_t = min(0.92, (row_dist / 13.0) ** 1.15)
             inv_f = 1.0 - fog_t
             fr0, fr1, fr2 = fog_rgb[0] * fog_t, fog_rgb[1] * fog_t, fog_rgb[2] * fog_t
-            lantern = (max(0.0, 1.0 - row_dist / 7.5) * 0.45) if lantern_on else 0.0
-            shade = min(1.15, ambient + lantern)
-            warm_r = lantern * 48.0
-            warm_g = lantern * 24.0
+            lantern = (max(0.0, 1.0 - row_dist / 7.5) * 0.48) if lantern_on else 0.0
+            shade = min(1.2, ambient + lantern)
 
-            step_x = row_dist * dx_ray / pw
-            step_y = row_dist * dy_ray / pw
+            step_x = row_dist * dx_ray / width
+            step_y = row_dist * dy_ray / width
             fx = px0 + row_dist * lx
             fy = py0 + row_dist * ly
 
-            fb_row = fb[y]
-            for x in range(pw):
+            row_c = chars[y]
+            row_col = colors[y]
+            for x in range(width):
                 if y > wall_bots[x]:
                     tx = int(fx * FLOOR_TEX_SIZE) & fmask
                     ty = int(fy * FLOOR_TEX_SIZE) & fmask
                     tc = ftex[ty][tx]
-                    r = (tc[0] * shade + warm_r) * inv_f + fr0
-                    g = (tc[1] * shade + warm_g) * inv_f + fr1
-                    b = (tc[2] * shade) * inv_f + fr2
-                    fb_row[x] = (
-                        255 if r > 255 else (0 if r < 0 else int(r)),
-                        255 if g > 255 else (0 if g < 0 else int(g)),
-                        255 if b > 255 else (0 if b < 0 else int(b)),
+                    rgb = _clamp_rgb(
+                        tc[0] * shade * inv_f + fr0,
+                        tc[1] * shade * inv_f + fr1,
+                        tc[2] * shade * inv_f + fr2,
                     )
+                    # Expressive ASCII floor tiles (flagstones, petals, planks, runes)
+                    if tc[0] > 210 and tc[2] > 165:
+                        ch = "*"  # Fallen cherry blossom petal!
+                    elif (tx % 16 == 0) or (ty % 16 == 0):
+                        ch = "+" if (tx % 16 == 0 and ty % 16 == 0) else ("-" if ty % 16 == 0 else "|")
+                    elif row_dist < 3.2:
+                        ch = "," if is_ultra and (tx + ty) % 3 == 0 else ":"
+                    elif row_dist < 6.5:
+                        ch = "."
+                    else:
+                        ch = "." if (x + y) % 2 == 0 else " "
+                    row_c[x] = ch
+                    row_col[x] = rgb
                 fx += step_x
                 fy += step_y
 
-    def _draw_sky_vista(
+    def _draw_ascii_sky(
         self,
         engine: SamuraiEngine,
-        fb: List[List[RGB]],
+        chars: List[List[str]],
+        colors: List[List[RGB]],
         wall_tops: List[int],
-        pw: int,
-        ph: int,
+        width: int,
+        view_rows: int,
         horizon: int,
+        fov: float,
+        qual: str,
     ) -> None:
         player = engine.player
         realm = engine.realm_def
-        fov = engine.FOV
         half_fov = fov * 0.5
         t_now = engine.elapsed_time
 
-        # A. Twinkling starfield across upper sky
-        for az, elev, bright in SKY_STARS:
+        # A. Twinkling ASCII Stars
+        star_limit = 16 if qual == "low" else (32 if qual == "medium" else len(SKY_STARS))
+        for az, elev, bright, glyph in SKY_STARS[:star_limit]:
             ang = normalize_angle(az - player.angle)
             if abs(ang) > half_fov:
                 continue
-            sx = int((0.5 + ang / fov) * pw)
+            sx = int((0.5 + ang / fov) * width)
             sy = int(elev * horizon)
-            if 0 <= sx < pw and 0 <= sy < wall_tops[sx]:
-                twinkle = 0.72 + 0.28 * math.sin(t_now * 3.2 + az * 5.0)
+            if 0 <= sx < width and 0 <= sy < wall_tops[sx]:
+                twinkle = 0.70 + 0.30 * math.sin(t_now * 3.0 + az * 5.0)
                 v = int(bright * twinkle)
-                fb[sy][sx] = (v, v, min(255, v + 22))
+                chars[sy][sx] = glyph
+                colors[sy][sx] = (v, v, min(255, v + 28))
 
-        # B. Distant Snow-Capped Mt. Fuji Silhouette on the horizon!
-        fuji_angle = normalize_angle(0.45 - player.angle)
-        if abs(fuji_angle) < half_fov + 0.6:
-            fuji_cx = int((0.5 + fuji_angle / fov) * pw)
-            fuji_half_w = int(pw * 0.34)
-            fuji_h = max(5, int(horizon * 0.52))
-            base_col = _lerp_rgb(realm.sky_top, (42, 46, 78), 0.65)
-            snow_col = (224, 232, 248)
-            for dx in range(-fuji_half_w, fuji_half_w + 1):
-                x = fuji_cx + dx
-                if not (0 <= x < pw):
+        # B. Snow-Capped Mt. Fuji ASCII Silhouette (Medium/High/Ultra)
+        if qual != "low":
+            fuji_ang = normalize_angle(0.45 - player.angle)
+            if abs(fuji_ang) < half_fov + 0.65:
+                fuji_cx = int((0.5 + fuji_ang / fov) * width)
+                fuji_hw = max(12, int(width * 0.30))
+                fuji_h = max(4, int(horizon * 0.58))
+                base_col = _lerp_rgb(realm.sky_horizon, (96, 108, 152), 0.55)
+                snow_col = (232, 240, 255)
+                for dx in range(-fuji_hw, fuji_hw + 1):
+                    x = fuji_cx + dx
+                    if not (0 <= x < width):
+                        continue
+                    norm = abs(dx) / max(1, fuji_hw)
+                    profile = 1.0 if norm < 0.09 else max(0.0, ((1.0 - norm) / 0.91) ** 1.4)
+                    peak_y = horizon - int(profile * fuji_h)
+                    snow_y = horizon - int(fuji_h * 0.64)
+                    y_lim = min(horizon, wall_tops[x])
+                    for y in range(max(0, peak_y), y_lim):
+                        if y == peak_y:
+                            chars[y][x] = "_" if norm < 0.09 else ("/" if dx < 0 else "\\")
+                            colors[y][x] = snow_col if y <= snow_y else base_col
+                        elif y <= snow_y:
+                            chars[y][x] = "^" if (x + y) % 2 == 0 else "*"
+                            colors[y][x] = snow_col
+                        else:
+                            chars[y][x] = ":" if (x + y) % 2 == 0 else "."
+                            colors[y][x] = base_col
+
+        # C. Crisp ASCII Full Moon
+        moon_ang = normalize_angle(0.85 - player.angle)
+        if abs(moon_ang) < half_fov + 0.25:
+            mcx = int((0.5 + moon_ang / fov) * width)
+            mcy = max(2, int(horizon * 0.28))
+            moon_art = (
+                "  .---.  ",
+                " / o O \\ ",
+                "| O   o |",
+                " \\ o O / ",
+                "  '---'  ",
+            )
+            m_col = (252, 246, 218)
+            for ry, line in enumerate(moon_art):
+                y = mcy - 2 + ry
+                if not (0 <= y < horizon):
                     continue
-                norm = abs(dx) / max(1, fuji_half_w)
-                # Iconic graceful concave Fuji slope with flat crater summit
-                if norm < 0.08:
-                    profile = 1.0
-                else:
-                    profile = max(0.0, ((1.0 - norm) / 0.92) ** 1.45)
-                peak_y = horizon - int(profile * fuji_h)
-                snow_line = horizon - int(fuji_h * 0.66) + int(math.sin(dx * 0.45) * 1.4)
-                y_limit = min(horizon, wall_tops[x])
-                for y in range(max(0, peak_y), y_limit):
-                    if y < snow_line:
-                        fb[y][x] = snow_col
-                    else:
-                        fb[y][x] = base_col
+                for rx, ch in enumerate(line):
+                    if ch == " ":
+                        continue
+                    x = mcx - 4 + rx
+                    if 0 <= x < width and y < wall_tops[x]:
+                        chars[y][x] = ch
+                        colors[y][x] = m_col
 
-        # C. Full Moon with Luminous Halo
-        moon_angle = normalize_angle(0.85 - player.angle)
-        moon_cx = int((0.5 + moon_angle / fov) * pw)
-        moon_cy = int(horizon * 0.30)
-        moon_rx = max(3, int(pw * 0.044))
-        moon_ry = max(3, int(ph * 0.088)) if not self.ascii_mode else max(2, int(ph * 0.09))
-
-        for dy in range(-moon_ry - 4, moon_ry + 5):
-            y = moon_cy + dy
-            if not (0 <= y < horizon):
-                continue
-            for dx in range(-moon_rx - 4, moon_rx + 5):
-                x = moon_cx + dx
-                if not (0 <= x < pw) or y >= wall_tops[x]:
-                    continue
-                norm = (dx / max(1, moon_rx)) ** 2 + (dy / max(1, moon_ry)) ** 2
-                if norm <= 1.0:
-                    # Subtle lunar crater shading
-                    crater = 14 if ((dx + 1) ** 2 + (dy - 1) ** 2) <= max(2, moon_rx // 2) else 0
-                    fb[y][x] = (250 - crater, 245 - crater, 224 - crater)
-                elif norm <= 2.3:
-                    glow = max(0.0, 1.0 - (norm - 1.0) / 1.3) * 0.42
-                    fb[y][x] = _blend_rgb(fb[y][x], (235, 224, 248), glow)
-
-        # D. Drifting Sakura Petals / Pagoda Embers / Spirit Motes
-        if realm.petals:
+        # D. Drifting Cherry Blossom Petals / Pagoda Embers
+        if realm.petals and qual != "low":
+            count = 14 if qual == "medium" else (24 if qual == "high" else 36)
             pcol = realm.petal_rgb
-            for i in range(22):
-                px = int((i * 27.3 + t_now * (5.2 + (i % 3) * 2.1)) % pw)
-                py = int((i * 11.7 + t_now * (2.8 + (i % 4)) + math.sin(t_now * 2.2 + i) * 3.0) % max(4, horizon))
-                if py < wall_tops[px]:
-                    fb[py][px] = pcol
+            for i in range(count):
+                px = int((i * 23.7 + t_now * (5.5 + (i % 3) * 2.0)) % width)
+                py = int((i * 7.3 + t_now * (2.2 + (i % 4) * 0.7) + math.sin(t_now * 2.0 + i) * 1.5) % max(3, horizon))
+                if 0 <= px < width and 0 <= py < wall_tops[px]:
+                    chars[py][px] = "*" if i % 3 == 0 else ("~" if i % 2 == 0 else ",")
+                    colors[py][px] = pcol
 
     def _draw_world_sprites(
         self,
         engine: SamuraiEngine,
-        fb: List[List[RGB]],
+        chars: List[List[str]],
+        colors: List[List[RGB]],
         z_buffer: List[float],
-        pw: int,
-        ph: int,
+        width: int,
+        view_rows: int,
         horizon: int,
+        fov: float,
     ) -> None:
         player = engine.player
-        fov = engine.FOV
         half_fov = fov * 0.5
         fog_rgb = engine.realm_def.fog_rgb
         t_now = engine.elapsed_time
 
-        items: List[Tuple[float, float, float, PixelSprite, float, bool, Optional[RGB], Optional[float]]] = []
+        items: List[Tuple[float, float, float, AsciiSprite, float, bool, Optional[RGB], Optional[float], str]] = []
 
         for e in engine.enemies:
             if not e.alive:
@@ -352,31 +533,33 @@ class HDRenderer:
             bob = 0.0 if e.passive else math.sin(e.bob_phase) * 0.02
             tint: Optional[RGB] = None
             if e.burn_timer > 0.0:
-                tint = (255, 110, 30)
+                tint = (255, 118, 36)
             elif e.slow_timer > 0.0:
-                tint = (90, 220, 255)
+                tint = (96, 228, 255)
             elif e.stun_timer > 0.0:
-                tint = (255, 240, 80)
+                tint = (255, 242, 86)
             hp_ratio = (e.hp / e.max_hp) if e.hp < e.max_hp else None
-            items.append((dist, e.x, e.y, SPRITES[e.kind], bob, e.hurt_timer > 0.0, tint, hp_ratio))
+            items.append((dist, e.x, e.y, ASCII_SPRITES[e.kind], bob, e.hurt_timer > 0.0, tint, hp_ratio, e.name))
 
         for p in engine.props:
             if p.collected:
                 continue
             dist = math.hypot(p.x - player.x, p.y - player.y)
             bob = math.sin(t_now * 3.8 + p.x) * (0.04 if p.kind in ("orb", "seal") else 0.0)
-            items.append((dist, p.x, p.y, SPRITES[p.kind], bob, False, None, None))
+            items.append((dist, p.x, p.y, ASCII_SPRITES[p.kind], bob, False, None, None, ""))
 
         gx, gy = engine.gate_pos
         gate_dist = math.hypot(gx - player.x, gy - player.y)
         boss_alive = any(e.alive and e.kind == "shogun" for e in engine.enemies)
         unlocked = player.has_seal and not boss_alive
-        items.append((gate_dist, gx, gy, SPRITES["gate_unlocked" if unlocked else "gate_locked"], 0.0, False, None, None))
+        items.append(
+            (gate_dist, gx, gy, ASCII_SPRITES["gate_unlocked" if unlocked else "gate_locked"], 0.0, False, None, None, "")
+        )
 
         items.sort(key=lambda it: it[0], reverse=True)
 
-        for dist, sx, sy, sp, extra_bob, is_hurt, status_tint, hp_ratio in items:
-            if dist < 0.24 or dist > 18.0:
+        for dist, sx, sy, sp, extra_bob, is_hurt, status_tint, hp_ratio, label in items:
+            if dist < 0.28 or dist > 18.0:
                 continue
             dx = sx - player.x
             dy = sy - player.y
@@ -384,528 +567,539 @@ class HDRenderer:
             if abs(ang) > half_fov + 0.4:
                 continue
 
-            perp_dist = max(0.24, dist * math.cos(ang))
-            screen_cx = int((0.5 + ang / fov) * pw)
+            perp_dist = max(0.28, dist * math.cos(ang))
+            screen_cx = int((0.5 + ang / fov) * width)
 
-            sp_h = int((ph * 1.02 * sp.scale) / perp_dist)
-            aspect = (sp.width / sp.height) * (1.05 if not self.ascii_mode else 1.75)
-            sp_w = int(sp_h * aspect)
+            sp_h = int((view_rows * 1.08 * sp.scale) / perp_dist)
+            art_h = len(sp.rows)
+            art_w = len(sp.rows[0])
+            sp_w = int(sp_h * (art_w / max(1, art_h)) * 1.45)
             if sp_h < 2 or sp_w < 2:
                 continue
 
-            v_shift = int(((sp.v_offset + extra_bob) * ph * 1.02) / perp_dist)
+            v_shift = int(((sp.v_offset + extra_bob) * view_rows * 1.08) / perp_dist)
             top = horizon - sp_h // 2 + v_shift
             bottom = top + sp_h
             left = screen_cx - sp_w // 2
             right = left + sp_w
 
-            fog_t = min(0.85, (perp_dist / 15.0) ** 1.3)
-            shade = min(1.12, engine.realm_def.ambient + (0.38 if player.lantern_on and perp_dist < 8.5 else 0.0))
+            fog_t = min(0.82, (perp_dist / 15.5) ** 1.3)
+            shade = min(1.20, engine.realm_def.ambient + (0.42 if player.lantern_on and perp_dist < 9.0 else 0.0))
 
             c0 = max(0, left)
-            c1 = min(pw - 1, right - 1)
+            c1 = min(width - 1, right - 1)
             r0 = max(0, top)
-            r1 = min(ph - 1, bottom - 1)
+            r1 = min(view_rows - 1, bottom - 1)
 
             for col in range(c0, c1 + 1):
                 if perp_dist >= z_buffer[col]:
                     continue
-                tx = int(((col - left) / sp_w) * sp.width)
-                tx = max(0, min(sp.width - 1, tx))
+                tx = max(0, min(art_w - 1, int(((col - left) / sp_w) * art_w)))
                 for row in range(r0, r1 + 1):
-                    ty = int(((row - top) / sp_h) * sp.height)
-                    ty = max(0, min(sp.height - 1, ty))
-                    pix = sp.pixels[ty][tx]
-                    if pix is None:
+                    ty = max(0, min(art_h - 1, int(((row - top) / sp_h) * art_h)))
+                    ch = sp.rows[ty][tx]
+                    if ch == " ":
                         continue
+                    ckey = sp.color_rows[ty][tx]
+                    base_rgb = sp.palette.get(ckey, (215, 220, 232))
                     if is_hurt:
-                        fb[row][col] = (255, 245, 240)
-                    elif sp.glow[ty][tx]:
-                        fb[row][col] = pix
+                        chars[row][col] = "@" if ch not in ("|", "/", "\\") else ch
+                        colors[row][col] = (255, 245, 240)
+                    elif ckey in sp.glow_keys:
+                        chars[row][col] = ch
+                        colors[row][col] = base_rgb
                     else:
-                        lit = _scale_rgb(pix, shade)
+                        lit = _scale_rgb(base_rgb, shade)
                         if status_tint is not None:
-                            lit = _blend_rgb(lit, status_tint, 0.38)
-                        fb[row][col] = _lerp_rgb(lit, fog_rgb, fog_t)
+                            lit = _lerp_rgb(lit, status_tint, 0.42)
+                        chars[row][col] = ch
+                        colors[row][col] = _lerp_rgb(lit, fog_rgb, fog_t)
 
-            # Floating HD HP bar above wounded enemies
-            if hp_ratio is not None and top >= 3 and perp_dist < 10.5:
-                bar_w = max(8, min(24, sp_w))
-                bar_l = max(1, screen_cx - bar_w // 2)
-                bar_r = min(pw - 2, bar_l + bar_w)
-                bar_y = top - 2
-                filled = int(bar_w * max(0.0, min(1.0, hp_ratio)))
-                for bx in range(bar_l, bar_r):
-                    if perp_dist < z_buffer[bx]:
-                        fb[bar_y][bx] = (238, 52, 58) if (bx - bar_l) < filled else (42, 22, 26)
+            # Floating ASCII HP bar above wounded enemies
+            if hp_ratio is not None and top >= 2 and perp_dist < 10.5:
+                bar_w = max(8, min(16, sp_w))
+                filled = int((bar_w - 2) * max(0.0, min(1.0, hp_ratio)))
+                bar_str = "[" + ("#" * filled) + ("-" * (bar_w - 2 - filled)) + "]"
+                bx0 = screen_cx - len(bar_str) // 2
+                by = top - 1
+                for i, bch in enumerate(bar_str):
+                    bx = bx0 + i
+                    if 0 <= bx < width and perp_dist < z_buffer[bx]:
+                        chars[by][bx] = bch
+                        colors[by][bx] = (245, 72, 76) if bch == "#" else (120, 68, 72)
 
-    def _draw_slash_arc(self, engine: SamuraiEngine, fb: List[List[RGB]], pw: int, ph: int) -> None:
-        progress = 1.0 - (engine.swing_timer / max(0.01, engine.swing_duration))
-        trail_rgb = engine.katana.aura.slash_trail_rgb
-        core_rgb = (255, 255, 255)
-        style = engine.swing_style
-
-        steps = 48
-        for i in range(steps):
-            s = i / steps
-            if s > progress + 0.12 or s < progress - 0.62:
-                continue
-            fade = max(0.0, 1.0 - abs(progress - s) * 1.9)
-            if style == 0:
-                x = pw * (0.88 - 0.76 * s)
-                y = ph * (0.26 + 0.44 * s - 0.14 * math.sin(s * math.pi))
-            elif style == 1:
-                x = pw * (0.12 + 0.76 * s)
-                y = ph * (0.68 - 0.40 * s - 0.12 * math.sin(s * math.pi))
-            else:
-                x = pw * (0.50 + 0.08 * math.sin(s * math.pi))
-                y = ph * (0.08 + 0.78 * s)
-
-            radius = 2 if not self.ascii_mode else 1
-            ix, iy = int(x), int(y)
-            for dy in range(-radius, radius + 1):
-                for dx in range(-radius, radius + 1):
-                    px, py = ix + dx, iy + dy
-                    if 0 <= px < pw and 0 <= py < ph:
-                        if dx == 0 and dy == 0:
-                            fb[py][px] = _blend_rgb(fb[py][px], core_rgb, fade * 0.92)
-                        else:
-                            fb[py][px] = _blend_rgb(fb[py][px], trail_rgb, fade * 0.56)
-
-    def _draw_hit_sparks(self, engine: SamuraiEngine, fb: List[List[RGB]], pw: int, ph: int) -> None:
-        """Crisp steel/elemental impact spark burst around center reticle on hit."""
-        cx, cy = pw // 2, ph // 2
-        progress = 1.0 - (engine.hit_flash / 0.14)
-        spark_col = engine.katana.aura.particle_rgb if engine.katana.aura_id != "none" else (255, 232, 140)
-        for i in range(10):
-            ang = i * (2.0 * math.pi / 10.0) + 0.3
-            rad = (2.0 + progress * 9.0) * (0.7 + (i % 3) * 0.25)
-            sx = int(cx + math.cos(ang) * rad)
-            sy = int(cy + math.sin(ang) * rad * (1.0 if not self.ascii_mode else 0.55))
-            if 0 <= sx < pw and 0 <= sy < ph:
-                fb[sy][sx] = spark_col
-
-    def _draw_hd_katana(self, engine: SamuraiEngine, fb: List[List[RGB]], pw: int, ph: int) -> None:
-        """Ultra-detailed two-handed armored Samurai holding customized Katana with wavy Hamon & Bo-Hi."""
-        katana: KatanaConfig = engine.katana
-        steel = katana.steel
-        aura = katana.aura
-        tsuba = katana.tsuba
-        tsuka = katana.tsuka
+    def _draw_third_person_samurai(
+        self,
+        engine: SamuraiEngine,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        width: int,
+        view_rows: int,
+        is_ultra: bool,
+    ) -> None:
+        """Render the clearly visible, animated ASCII Samurai holding his customized Katana!"""
         t_now = engine.elapsed_time
+        # Pick animated Samurai pose
+        if engine.guard_timer > 0.0:
+            pose: SamuraiPose = SAMURAI_GUARD
+        elif engine.swing_timer > 0.0 or engine.dash_timer > 0.0:
+            pose = SAMURAI_SLASH
+        elif engine.is_moving:
+            pose = SAMURAI_WALK_A if int(engine.player.walk_bob * 1.4) % 2 == 0 else SAMURAI_WALK_B
+        else:
+            pose = SAMURAI_IDLE
 
-        sway_x = math.cos(engine.player.walk_bob * 0.5) * (pw * 0.018)
-        sway_y = abs(math.sin(engine.player.walk_bob * 0.5)) * (ph * 0.025)
-        breath = math.sin(t_now * 2.4) * (ph * 0.011)
+        pose_h = len(pose.rows)
+        pose_w = len(pose.rows[0])
 
-        hx = pw * 0.72 + sway_x
-        hy = ph * 0.80 + sway_y + breath
-        angle = -2.14
+        # Auto-scale Samurai on large fullscreen displays so he always looks heroic & proportional!
+        scale = 2 if (width >= 132 and view_rows >= 36) else 1
+        draw_w = pose_w * scale
+        draw_h = pose_h * scale
+
+        # Position Samurai in lower-center-left so the 3D corridor & crosshair remain crystal clear!
+        sway_x = int(round(math.cos(engine.player.walk_bob * 0.5) * 1.2)) if engine.is_moving else 0
+        bob_y = int(round(abs(math.sin(engine.player.walk_bob * 0.5)))) if engine.is_moving else 0
+        base_x = int(width * 0.42) - draw_w // 2 + sway_x
+        base_y = view_rows - draw_h + bob_y
 
         if engine.flourish_timer > 0.0:
-            p = 1.0 - (engine.flourish_timer / 1.6)
-            ease = math.sin(min(1.0, p * 2.2) * math.pi * 0.5) if p < 0.8 else max(0.0, (1.0 - p) * 5.0)
-            hx = pw * (0.72 - 0.46 * ease)
-            hy = ph * (0.80 - 0.16 * ease) + math.sin(t_now * 5.0) * 1.5
-            angle = -2.14 + (1.84 * ease) + math.sin(t_now * 4.5) * 0.08 * ease
+            # Step proudly toward center during Sword Flourish / Inspect!
+            base_x = (width - draw_w) // 2 - (4 * scale)
+
+        # Draw the Samurai character!
+        for r in range(draw_h):
+            sy = base_y + r
+            if not (0 <= sy < view_rows):
+                continue
+            pr = r // scale
+            row_str = pose.rows[pr]
+            col_str = pose.color_rows[pr]
+            for c in range(draw_w):
+                sx = base_x + c
+                if not (0 <= sx < width):
+                    continue
+                pc = c // scale
+                ch = row_str[pc]
+                if ch == " ":
+                    continue
+                ckey = col_str[pc]
+                chars[sy][sx] = ch
+                colors[sy][sx] = SAMURAI_PALETTE.get(ckey, (220, 224, 236))
+
+        # Now draw the Samurai's CUSTOMIZED & UPGRADED Katana directly attached to his hand!
+        hand_x = base_x + pose.hand_col * scale
+        hand_y = base_y + pose.hand_row * scale
+        self._draw_katana_from_hand(engine, chars, colors, width, view_rows, hand_x, hand_y, scale, is_ultra)
+
+    def _draw_first_person_katana(
+        self,
+        engine: SamuraiEngine,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        width: int,
+        view_rows: int,
+        is_ultra: bool,
+    ) -> None:
+        """1st-person close-up katana mode toggled with [V]."""
+        sway_x = int(round(math.cos(engine.player.walk_bob * 0.5) * 1.8)) if engine.is_moving else 0
+        hand_x = int(width * 0.72) + sway_x
+        hand_y = view_rows - 3
+        scale = 2 if (width >= 132 and view_rows >= 36) else 1
+        self._draw_katana_from_hand(engine, chars, colors, width, view_rows, hand_x, hand_y, scale, is_ultra, first_person=True)
+
+    def _draw_katana_from_hand(
+        self,
+        engine: SamuraiEngine,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        width: int,
+        view_rows: int,
+        hx: float,
+        hy: float,
+        scale: int,
+        is_ultra: bool,
+        first_person: bool = False,
+    ) -> None:
+        """Render the player's customized Katana (Steel, Reach length, Tsuba, Tsuka, Elemental Aura) in crisp pure ASCII."""
+        k: KatanaConfig = engine.katana
+        steel = k.steel
+        aura = k.aura
+        tsuba = k.tsuba
+        tsuka = k.tsuka
+        t_now = engine.elapsed_time
+
+        # Base angle in character-cell space (note terminal chars are ~2x taller than wide!)
+        angle = -0.50 if not first_person else -2.18
+        if engine.flourish_timer > 0.0:
+            # Display sword horizontally across screen so you can inspect every custom detail!
+            angle = -0.08 + math.sin(t_now * 4.0) * 0.08
         elif engine.guard_timer > 0.0:
-            hx = pw * 0.28
-            hy = ph * 0.64
-            angle = -0.32
+            angle = -0.18
         elif engine.swing_timer > 0.0:
             p = 1.0 - (engine.swing_timer / max(0.01, engine.swing_duration))
             if engine.swing_style == 0:
-                hx = pw * (0.82 - 0.54 * p)
-                hy = ph * (0.62 + 0.24 * p)
-                angle = -1.12 - 1.58 * p
+                angle = -1.35 + 2.15 * p
             elif engine.swing_style == 1:
-                hx = pw * (0.24 + 0.58 * p)
-                hy = ph * (0.84 - 0.18 * p)
-                angle = -2.65 + 1.68 * p
+                angle = 0.75 - 2.15 * p
             else:
-                hx = pw * 0.56
-                hy = ph * (0.44 + 0.44 * p)
-                angle = -1.55 + 0.35 * (p - 0.5)
+                angle = -1.55 + 1.50 * p
 
-        dir_x = math.cos(angle)
-        dir_y = math.sin(angle)
-        norm_x = -dir_y
-        norm_y = dir_x
+        # Length physically scales with Reach upgrade (Lv 1..5) AND terminal scale!
+        blade_len = int((10 + (k.reach - 1) * 2.5) * (1.35 if first_person else 1.0) * (1.45 if scale == 2 else 1.0))
+        hilt_len = max(3, int(3.5 * (1.3 if scale == 2 else 1.0)))
 
-        scale_unit = min(pw * 0.92, ph * 1.18)
-        blade_len = scale_unit * 0.57 * katana.visual_length_factor
-        hilt_len = scale_unit * 0.21
-        blade_half_w = max(1.8, scale_unit * 0.024)
-        curve_amt = scale_unit * 0.036
+        dx = math.cos(angle) * 1.85  # horizontal aspect compensation for tall terminal cells
+        dy = math.sin(angle)
 
-        def put(px: float, py: float, rgb: RGB, alpha: float = 1.0) -> None:
-            ix, iy = int(round(px)), int(round(py))
-            if 0 <= ix < pw and 0 <= iy < ph:
-                if alpha >= 0.99:
-                    fb[iy][ix] = rgb
-                else:
-                    fb[iy][ix] = _blend_rgb(fb[iy][ix], rgb, alpha)
+        def put(x: float, y: float, ch: str, col: RGB) -> None:
+            ix, iy = int(round(x)), int(round(y))
+            if 0 <= ix < width and 0 <= iy < view_rows:
+                chars[iy][ix] = ch
+                colors[iy][ix] = col
 
-        # A. Draw Tsuka (Long Two-Handed Katana Hilt with Menuki, Fuchi & Kashira)
-        steps_hilt = max(14, int(hilt_len * 1.6))
-        hilt_w = max(1.9, blade_half_w * 1.15)
-        for i in range(steps_hilt + 1):
-            frac = i / steps_hilt
-            dist = -hilt_len * (1.0 - frac)
-            cx = hx + dir_x * dist
-            cy = hy + dir_y * dist
-            for ni in range(-int(hilt_w + 1), int(hilt_w + 2)):
-                px = cx + norm_x * ni
-                py = cy + norm_y * ni
-                if i <= 2 or i >= steps_hilt - 1:
-                    col = tsuka.pommel_rgb  # Kashira pommel & Fuchi collar
-                elif abs(frac - 0.52) < 0.08 and abs(ni) <= 1:
-                    col = (242, 198, 66)    # Golden Menuki ornament tucked in wrap!
-                else:
-                    diamond = ((i // 2) + abs(ni)) % 2 == 0
-                    col = tsuka.wrap_rgb if diamond else tsuka.under_rgb
-                put(px, py, col)
-
-        # B. Draw Two-Handed Armored Samurai Hands & Kimono Sleeves gripping the Tsuka!
-        # Upper hand (right) near tsuba + lower hand (left) near pommel
-        for hand_frac, is_upper in ((0.22, True), (0.78, False)):
-            hand_center_dist = -hilt_len * hand_frac
-            hc_x = hx + dir_x * hand_center_dist
-            hc_y = hy + dir_y * hand_center_dist
-            gw = int(blade_half_w * 1.85)
-            gl = max(3, int(hilt_len * 0.22))
-            for ti in range(-gl // 2, gl // 2 + 1):
-                for ni in range(-gw, gw + 1):
-                    px = hc_x + dir_x * ti + norm_x * ni
-                    py = hc_y + dir_y * ti + norm_y * ni
-                    # Finger ridges & armored kote knuckles
-                    if abs(ni) >= gw - 1:
-                        col = (28, 24, 34)
-                    elif ti % 2 == 0:
-                        col = (56, 48, 62) if is_upper else (48, 42, 54)
-                    else:
-                        col = (38, 34, 44)
-                    put(px, py, col)
-
-        # Forearm kote armor & indigo haori sleeve extending downward from lower hand
-        sleeve_base_x = hx - dir_x * (hilt_len * 0.92)
-        sleeve_base_y = hy - dir_y * (hilt_len * 0.92)
-        sleeve_len = int(hilt_len * 0.72)
-        for s in range(0, sleeve_len):
-            cx = sleeve_base_x - dir_x * (s * 0.8) + norm_x * (s * 0.15)
-            cy = sleeve_base_y - dir_y * (s * 0.8) + norm_y * (s * 0.15)
-            sw = int(blade_half_w * (2.2 + s * 0.08))
-            for ni in range(-sw, sw + 1):
-                if s < 3:
-                    col = (226, 182, 64)  # Gold brocade sleeve cuff trim
-                elif s % 4 == 0 and abs(ni) < sw - 1:
-                    col = (52, 74, 134)   # Subtle indigo weave highlight
-                else:
-                    col = (32, 48, 94)    # Deep samurai indigo kimono sleeve
-                put(cx + norm_x * ni, cy + norm_y * ni, col)
-
-        # C. Draw Habaki (Golden Blade Collar)
-        for i in range(1, 5):
-            cx = hx + dir_x * i
-            cy = hy + dir_y * i
-            for ni in range(-int(blade_half_w + 1), int(blade_half_w + 2)):
-                col = (248, 212, 86) if i == 2 else (196, 152, 44)
-                put(cx + norm_x * ni, cy + norm_y * ni, col)
-
-        # D. Draw Curved Katana Blade with Wavy Hamon Temper Line & Bo-Hi Groove!
-        steps_blade = max(28, int(blade_len * 1.8))
-        glint_pos = (t_now * 0.55) % 1.35
-
-        for i in range(4, steps_blade + 1):
-            t = i / steps_blade
-            curve = (t * t) * curve_amt
-            cx = hx + dir_x * (t * blade_len) - norm_x * curve
-            cy = hy + dir_y * (t * blade_len) - norm_y * curve
-
-            taper = 1.0 if t < 0.84 else max(0.15, (1.0 - t) / 0.16)
-            half_w = blade_half_w * taper
-            glint = max(0.0, 1.0 - abs(t - glint_pos) * 9.0)
-
-            # Authentic wavy Hamon temper line threshold along the edge
-            hamon_wave = 0.25 + 0.22 * math.sin(t * 34.0)
-
-            n_min = -int(math.ceil(half_w))
-            n_max = int(math.ceil(half_w))
-            for ni in range(n_min, n_max + 1):
-                if abs(ni) > half_w + 0.35:
-                    continue
-                px = cx + norm_x * ni
-                py = cy + norm_y * ni
-                n_frac = ni / max(0.5, half_w)  # -1 (spine) .. +1 (cutting edge)
-
-                if n_frac >= hamon_wave:
-                    col = steel.edge_rgb
-                elif n_frac <= -0.68:
-                    col = steel.spine_rgb
-                elif -0.58 <= n_frac <= -0.25 and 0.08 < t < 0.78:
-                    # Etched Bo-Hi blood groove / fuller along the spine
-                    col = _lerp_rgb(steel.spine_rgb, steel.body_rgb, 0.35)
-                else:
-                    col = steel.body_rgb
-                    if steel.id == "damascus":
-                        wave = math.sin(t * 30.0 + ni * 1.9) * 0.5 + 0.5
-                        col = _lerp_rgb(steel.spine_rgb, steel.edge_rgb, 0.35 + wave * 0.45)
-
-                if glint > 0.05:
-                    col = _lerp_rgb(col, steel.sheen_rgb, glint * 0.82)
-
-                if aura.id != "none" and n_frac >= 0.0:
-                    pulse = 0.24 + 0.14 * math.sin(t_now * 7.0 + t * 10.0)
-                    col = _lerp_rgb(col, aura.glow_rgb, pulse)
-
-                put(px, py, col)
-
-        # E. Draw Tsuba (Customizable Handguard)
-        tsuba_span = int(blade_half_w * (3.7 if tsuba.shape == "shogun" else 3.2))
-        for ni in range(-tsuba_span, tsuba_span + 1):
-            for ti in range(-1, 3):
-                if tsuba.shape == "dragon":
-                    wing_shift = abs(ni) * 0.38
-                    px = hx + dir_x * (ti + wing_shift) + norm_x * ni
-                    py = hy + dir_y * (ti + wing_shift) + norm_y * ni
-                    col = tsuba.accent_rgb if abs(ni) >= tsuba_span - 1 or ti == 1 else tsuba.primary_rgb
-                elif tsuba.shape == "lotus":
-                    if abs(ni) == tsuba_span and ti in (-1, 2):
-                        continue
-                    px = hx + dir_x * ti + norm_x * ni
-                    py = hy + dir_y * ti + norm_y * ni
-                    col = tsuba.accent_rgb if (abs(ni) % 2 == 1) else tsuba.primary_rgb
-                elif tsuba.shape == "shogun":
-                    px = hx + dir_x * ti + norm_x * ni
-                    py = hy + dir_y * ti + norm_y * ni
-                    col = tsuba.accent_rgb if (ti == 0 or abs(ni) == tsuba_span) else tsuba.primary_rgb
-                else:
-                    if abs(ni) == tsuba_span and ti != 0:
-                        continue
-                    px = hx + dir_x * ti + norm_x * ni
-                    py = hy + dir_y * ti + norm_y * ni
-                    col = tsuba.accent_rgb if abs(ni) >= tsuba_span - 1 else tsuba.primary_rgb
-                put(px, py, col)
-
-        # F. Animated Elemental Aura Particles along the Blade
-        if aura.id != "none":
-            num_particles = 16 + katana.spirit * 3
-            for idx in range(num_particles):
-                phase = (t_now * (1.8 if aura.id != "lightning" else 5.2) + idx * 0.27) % 1.0
-                t = 0.12 + 0.84 * ((idx * 0.19 + phase * 0.35) % 1.0)
-                curve = (t * t) * curve_amt
-                cx = hx + dir_x * (t * blade_len) - norm_x * curve
-                cy = hy + dir_y * (t * blade_len) - norm_y * curve
-
-                if aura.id == "flame":
-                    ox = math.sin(t_now * 9.0 + idx) * 2.2
-                    oy = -phase * 6.5
-                    pcol = aura.particle_rgb if phase < 0.55 else aura.glow_rgb
-                elif aura.id == "frost":
-                    ox = math.cos(t_now * 3.5 + idx * 1.7) * 3.4
-                    oy = phase * 3.5 - 1.5
-                    pcol = aura.particle_rgb if (idx % 2 == 0) else (235, 252, 255)
-                elif aura.id == "lightning":
-                    jitter = ((idx * 17 + int(t_now * 24)) % 7) - 3
-                    ox = norm_x * jitter * 1.4
-                    oy = norm_y * jitter * 1.4
-                    pcol = aura.particle_rgb if (idx % 2 == 0) else aura.glow_rgb
-                else:
-                    ox = math.sin(t_now * 4.0 + idx) * 4.6
-                    oy = phase * 4.6 - 2.0
-                    pcol = aura.particle_rgb if (idx % 2 == 0) else (255, 224, 238)
-
-                put(cx + ox, cy + oy, pcol, alpha=0.88)
-
-    def _draw_boss_bar_and_flashes(
-        self,
-        engine: SamuraiEngine,
-        fb: List[List[RGB]],
-        pw: int,
-        ph: int,
-    ) -> None:
-        # Boss Health Bar across top-center if Kurogane is alive & alerted
-        boss = next((e for e in engine.enemies if e.kind == "shogun" and e.alive and e.alerted), None)
-        if boss is not None and ph > 8:
-            bar_w = min(pw - 16, 48)
-            x0 = (pw - bar_w) // 2
-            ratio = max(0.0, boss.hp / boss.max_hp)
-            filled = int(bar_w * ratio)
-            for y in (2, 3):
-                for dx in range(-1, bar_w + 1):
-                    x = x0 + dx
-                    if 0 <= x < pw:
-                        if dx == -1 or dx == bar_w:
-                            fb[y][x] = (246, 200, 62)
-                        elif dx < filled:
-                            fb[y][x] = (212, 62, 245) if y == 2 else (162, 32, 198)
-                        else:
-                            fb[y][x] = (34, 18, 42)
-
-        cx, cy = pw // 2, ph // 2
-        if engine.hit_flash > 0.0:
-            col = (255, 86, 72)
-            for d in (-1, 0, 1):
-                if 0 <= cy + d < ph and 0 <= cx + d < pw:
-                    fb[cy + d][cx + d] = col
-                if 0 <= cy + d < ph and 0 <= cx - d < pw:
-                    fb[cy + d][cx - d] = col
+        # Pick directional ASCII blade character based on angle
+        norm_a = abs(angle % math.pi)
+        if norm_a < 0.32 or norm_a > math.pi - 0.32:
+            blade_ch = "="
+            edge_ch = "-"
+        elif 1.20 < norm_a < 1.94:
+            blade_ch = "|"
+            edge_ch = "!"
+        elif (dx * dy) < 0:
+            blade_ch = "/"
+            edge_ch = "/"
         else:
-            col = engine.katana.aura.particle_rgb if engine.katana.aura_id != "none" else (210, 235, 255)
-            fb[cy][cx] = col
+            blade_ch = "\\"
+            edge_ch = "\\"
 
-        flash_col: Optional[RGB] = None
-        if engine.damage_flash > 0.0:
-            flash_col = (220, 32, 36)
-        elif engine.parry_flash > 0.0:
-            flash_col = (255, 224, 72)
-        elif engine.pickup_flash > 0.0:
-            flash_col = (82, 240, 152)
+        # 1. Draw Tsuka (Custom Silk Wrapped Handle) behind the hand
+        for i in range(1, hilt_len + 1):
+            px = hx - dx * i * 0.65
+            py = hy - dy * i * 0.65
+            if i == hilt_len:
+                put(px, py, "o", tsuka.pommel_rgb)
+            else:
+                ch = "#" if i % 2 == 0 else "="
+                col = tsuka.wrap_rgb if i % 2 == 0 else tsuka.under_rgb
+                put(px, py, ch, col)
 
-        if flash_col is not None:
-            for x in range(pw):
-                fb[0][x] = flash_col
-                fb[ph - 1][x] = flash_col
-            for y in range(ph):
-                fb[y][0] = flash_col
-                fb[y][pw - 1] = flash_col
+        # 2. Draw Custom Tsuba Handguard
+        tsuba_glyphs = {
+            "round": "(+)",
+            "dragon": "<*>",
+            "lotus": "{@}",
+            "shogun": "[#]",
+        }
+        tg = tsuba_glyphs.get(tsuba.shape, "(+)")
+        put(hx - 1, hy, tg[0], tsuba.primary_rgb)
+        put(hx, hy, tg[1], tsuba.accent_rgb)
+        put(hx + 1, hy, tg[2], tsuba.primary_rgb)
 
-    def _draw_pixel_minimap(
+        # 3. Draw Curved Katana Blade with Steel Material, Glint & Elemental Sheen!
+        glint_pos = (t_now * 0.65) % 1.35
+        for i in range(1, blade_len + 1):
+            frac = i / blade_len
+            # Subtle katana sori curve
+            curve = (frac * frac) * 1.15
+            px = hx + dx * i * 0.72
+            py = hy + dy * i * 0.72 - curve
+
+            glint = abs(frac - glint_pos) < 0.11
+            if i == blade_len:
+                ch = ">" if blade_ch == "=" else ("^" if blade_ch == "|" else blade_ch)
+                col = steel.sheen_rgb
+            elif glint:
+                ch = "*" if is_ultra else blade_ch
+                col = steel.sheen_rgb
+            else:
+                ch = blade_ch
+                col = steel.edge_rgb if (i % 2 == 0) else steel.body_rgb
+                if steel.id == "damascus" and i % 3 == 0:
+                    ch = "~" if blade_ch == "=" else blade_ch
+                    col = steel.edge_rgb
+                if aura.id != "none" and i % 3 == 1:
+                    col = _lerp_rgb(col, aura.glow_rgb, 0.45)
+
+            put(px, py, ch, col)
+            # Thick dual-edge detail in 1st-person or large fullscreen!
+            if (first_person or scale == 2) and i < blade_len:
+                put(px + 1, py, edge_ch, steel.spine_rgb)
+
+            # 4. Live Elemental Aura ASCII Particles along the blade!
+            if aura.id != "none" and (i % (2 if is_ultra else 3) == 0):
+                phase = (t_now * (4.0 if aura.id == "lightning" else 2.2) + i * 0.41) % 1.0
+                if aura.id == "flame":
+                    ach = "^" if phase < 0.4 else ("*" if phase < 0.75 else "~")
+                    put(px + math.sin(t_now * 8 + i) * 1.1, py - 1.0 - phase * 1.6, ach, aura.particle_rgb)
+                elif aura.id == "frost":
+                    ach = "*" if i % 2 == 0 else "+"
+                    put(px + math.cos(t_now * 3 + i) * 1.6, py + phase * 1.4 - 0.6, ach, aura.particle_rgb)
+                elif aura.id == "lightning":
+                    ach = "/" if int(t_now * 20 + i) % 2 == 0 else "\\"
+                    jitter = ((i * 7 + int(t_now * 22)) % 5) - 2
+                    put(px + jitter, py + (jitter % 2) - 0.5, ach, aura.particle_rgb)
+                else:  # sakura petals
+                    ach = "*" if i % 2 == 0 else ","
+                    put(px + math.sin(t_now * 4 + i) * 2.2, py + phase * 1.8 - 0.8, ach, aura.particle_rgb)
+
+    def _draw_slash_arc(
         self,
         engine: SamuraiEngine,
-        fb: List[List[RGB]],
-        pw: int,
-        ph: int,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        width: int,
+        view_rows: int,
+        is_ultra: bool,
     ) -> None:
-        map_w = min(engine.width, pw // 4)
-        map_h = min(engine.height, ph // 3)
-        if map_w < 6 or map_h < 6:
-            return
+        progress = 1.0 - (engine.swing_timer / max(0.01, engine.swing_duration))
+        trail_rgb = engine.katana.aura.slash_trail_rgb
+        style = engine.swing_style
+        steps = 40 if is_ultra else 28
+        for i in range(steps):
+            s = i / steps
+            if s > progress + 0.14 or s < progress - 0.60:
+                continue
+            if style == 0:
+                x = width * (0.84 - 0.68 * s)
+                y = view_rows * (0.24 + 0.44 * s - 0.12 * math.sin(s * math.pi))
+                ch = "/" if s < 0.5 else "~"
+            elif style == 1:
+                x = width * (0.16 + 0.68 * s)
+                y = view_rows * (0.64 - 0.40 * s - 0.12 * math.sin(s * math.pi))
+                ch = "\\" if s < 0.5 else "~"
+            else:
+                x = width * (0.50 + 0.06 * math.sin(s * math.pi))
+                y = view_rows * (0.08 + 0.72 * s)
+                ch = "|" if s < 0.7 else "*"
+            ix, iy = int(x), int(y)
+            if 0 <= ix < width and 0 <= iy < view_rows:
+                chars[iy][ix] = "*" if abs(progress - s) < 0.08 else ch
+                colors[iy][ix] = (255, 255, 255) if abs(progress - s) < 0.08 else trail_rgb
+                if ix + 1 < width:
+                    chars[iy][ix + 1] = "="
+                    colors[iy][ix + 1] = trail_rgb
 
+    def _draw_dash_speedlines(
+        self,
+        engine: SamuraiEngine,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        width: int,
+        view_rows: int,
+    ) -> None:
+        col = engine.katana.aura.slash_trail_rgb
+        for y in range(2, view_rows - 2, 3):
+            for x in range(1, min(14, width // 5)):
+                chars[y][x] = "=" if x % 2 == 0 else "-"
+                colors[y][x] = col
+                rx = width - 1 - x
+                chars[y][rx] = "=" if x % 2 == 0 else "-"
+                colors[y][rx] = col
+
+    def _draw_hit_sparks(
+        self,
+        engine: SamuraiEngine,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        width: int,
+        view_rows: int,
+    ) -> None:
+        cx, cy = width // 2, view_rows // 2
+        progress = 1.0 - (engine.hit_flash / 0.14)
+        col = engine.katana.aura.particle_rgb if engine.katana.aura_id != "none" else (255, 236, 130)
+        for i in range(8):
+            ang = i * (2.0 * math.pi / 8.0) + 0.25
+            rad = 2.0 + progress * 6.0
+            sx = int(cx + math.cos(ang) * rad * 1.6)
+            sy = int(cy + math.sin(ang) * rad * 0.85)
+            if 0 <= sx < width and 0 <= sy < view_rows:
+                chars[sy][sx] = "*" if i % 2 == 0 else "+"
+                colors[sy][sx] = col
+
+    def _draw_overlays(
+        self,
+        engine: SamuraiEngine,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        width: int,
+        view_rows: int,
+    ) -> None:
+        # Boss Health Bar for Kurogane, Demon Shogun
+        boss = next((e for e in engine.enemies if e.kind == "shogun" and e.alive and e.alerted), None)
+        if boss is not None and view_rows > 6:
+            bar_len = min(width - 28, 36)
+            filled = int(bar_len * max(0.0, boss.hp / boss.max_hp))
+            text = f" KUROGANE [{'#' * filled}{'-' * (bar_len - filled)}] {boss.hp}/{boss.max_hp} "
+            x0 = max(0, (width - len(text)) // 2)
+            for i, ch in enumerate(text):
+                if x0 + i < width:
+                    chars[1][x0 + i] = ch
+                    colors[1][x0 + i] = (232, 96, 255) if ch == "#" else (248, 206, 68)
+
+        # Center Crosshair
+        cx, cy = width // 2, view_rows // 2
+        if engine.hit_flash > 0.0:
+            chars[cy][cx] = "X"
+            colors[cy][cx] = (255, 86, 76)
+        else:
+            chars[cy][cx] = "+"
+            colors[cy][cx] = engine.katana.aura.particle_rgb if engine.katana.aura_id != "none" else (142, 236, 255)
+
+        # Crisp ASCII border flash on damage, parry, or pickup
+        flash: Optional[Tuple[str, RGB]] = None
+        if engine.damage_flash > 0.0:
+            flash = ("!", (240, 56, 60))
+        elif engine.parry_flash > 0.0:
+            flash = ("*", (255, 224, 72))
+        elif engine.pickup_flash > 0.0:
+            flash = ("+", (92, 248, 162))
+        if flash is not None:
+            fch, fcol = flash
+            for x in range(width):
+                chars[0][x] = fch
+                colors[0][x] = fcol
+                chars[view_rows - 1][x] = fch
+                colors[view_rows - 1][x] = fcol
+            for y in range(view_rows):
+                chars[y][0] = fch
+                colors[y][0] = fcol
+                chars[y][width - 1] = fch
+                colors[y][width - 1] = fcol
+
+    def _draw_ascii_minimap(
+        self,
+        engine: SamuraiEngine,
+        chars: List[List[str]],
+        colors: List[List[RGB]],
+        width: int,
+        view_rows: int,
+    ) -> None:
+        map_w = min(engine.width, max(8, width // 5))
+        map_h = min(engine.height, max(6, view_rows // 3))
         px, py = int(engine.player.x), int(engine.player.y)
         ox = max(0, min(engine.width - map_w, px - map_w // 2))
         oy = max(0, min(engine.height - map_h, py - map_h // 2))
 
+        border_col = (112, 118, 142)
+        for x in range(map_w + 2):
+            if x < width:
+                chars[0][x] = "-"
+                colors[0][x] = border_col
+                if map_h + 1 < view_rows:
+                    chars[map_h + 1][x] = "-"
+                    colors[map_h + 1][x] = border_col
+
         for my in range(map_h):
-            sy = my + 2
-            if sy >= ph - 1:
+            sy = my + 1
+            if sy >= view_rows:
                 break
+            chars[sy][0] = "|"
+            colors[sy][0] = border_col
+            if map_w + 1 < width:
+                chars[sy][map_w + 1] = "|"
+                colors[sy][map_w + 1] = border_col
             for mx in range(map_w):
-                sx = mx + 2
-                if sx >= pw - 1:
-                    break
+                sx = mx + 1
                 tile = engine.tile_at(ox + mx, oy + my)
                 if tile == "#":
-                    c = (120, 126, 138)
+                    chars[sy][sx], colors[sy][sx] = "#", (132, 138, 152)
                 elif tile == "S":
-                    c = (212, 194, 150)
+                    chars[sy][sx], colors[sy][sx] = "S", (222, 204, 156)
                 elif tile == "T":
-                    c = (196, 48, 44)
+                    chars[sy][sx], colors[sy][sx] = "T", (214, 58, 52)
                 elif tile == "B":
-                    c = (56, 148, 72)
+                    chars[sy][sx], colors[sy][sx] = "B", (76, 174, 92)
                 elif tile == "O":
-                    c = (86, 62, 128)
+                    chars[sy][sx], colors[sy][sx] = "O", (132, 92, 186)
                 elif tile == "G":
-                    c = (72, 245, 225) if engine.player.has_seal else (235, 62, 58)
+                    chars[sy][sx] = "G"
+                    colors[sy][sx] = (86, 248, 224) if engine.player.has_seal else (245, 72, 68)
                 else:
-                    c = (16, 18, 26)
-                fb[sy][sx] = _blend_rgb(fb[sy][sx], c, 0.78)
+                    chars[sy][sx], colors[sy][sx] = " ", (30, 32, 40)
 
         for p in engine.props:
             if p.collected:
                 continue
             rx, ry = int(p.x) - ox, int(p.y) - oy
             if 0 <= rx < map_w and 0 <= ry < map_h:
-                if p.kind == "forge":
-                    fb[ry + 2][rx + 2] = (255, 136, 36)
-                elif p.kind == "seal":
-                    fb[ry + 2][rx + 2] = (82, 255, 168)
-                elif p.kind == "chest":
-                    fb[ry + 2][rx + 2] = (248, 212, 62)
-                elif p.kind == "orb":
-                    fb[ry + 2][rx + 2] = (146, 220, 255)
+                cmap = {
+                    "forge": ("F", (255, 146, 46)),
+                    "seal": ("J", (92, 255, 172)),
+                    "chest": ("C", (248, 212, 62)),
+                    "orb": ("Q", (126, 226, 255)),
+                    "tea": ("+", (96, 242, 128)),
+                }
+                if p.kind in cmap:
+                    chars[ry + 1][rx + 1], colors[ry + 1][rx + 1] = cmap[p.kind]
 
         for e in engine.enemies:
             if not e.alive:
                 continue
             rx, ry = int(e.x) - ox, int(e.y) - oy
             if 0 <= rx < map_w and 0 <= ry < map_h:
-                fb[ry + 2][rx + 2] = (196, 162, 92) if e.passive else (255, 58, 66)
+                chars[ry + 1][rx + 1] = "D" if e.passive else e.kind[0].upper()
+                colors[ry + 1][rx + 1] = (206, 176, 102) if e.passive else (255, 68, 76)
 
         prx, pry = px - ox, py - oy
         if 0 <= prx < map_w and 0 <= pry < map_h:
-            fb[pry + 2][prx + 2] = (255, 255, 255)
+            ang = engine.player.angle % (2.0 * math.pi)
+            arrow = "v" if 0.25 * math.pi <= ang < 0.75 * math.pi else (
+                "<" if 0.75 * math.pi <= ang < 1.25 * math.pi else (
+                    "^" if 1.25 * math.pi <= ang < 1.75 * math.pi else ">"
+                )
+            )
+            chars[pry + 1][prx + 1] = arrow
+            colors[pry + 1][prx + 1] = (255, 255, 255)
 
-    def _encode_buffer(self, fb: List[List[RGB]], pw: int, ph: int) -> List[str]:
-        lines: List[str] = []
-        if self.ascii_mode:
-            ramp_len = len(ASCII_RAMP)
-            for y in range(ph):
-                row = fb[y]
-                parts: List[str] = []
-                prev_fg: Optional[RGB] = None
-                for x in range(pw):
-                    rgb = row[x]
-                    lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255.0
-                    ch = ASCII_RAMP[min(ramp_len - 1, int(lum * ramp_len))]
-                    if rgb != prev_fg:
-                        parts.append(f"\x1b[38;2;{rgb[0]};{rgb[1]};{rgb[2]}m")
-                        prev_fg = rgb
-                    parts.append(ch)
-                parts.append("\x1b[0m")
-                lines.append("".join(parts))
-            return lines
-
-        for y in range(0, ph, 2):
-            top_row = fb[y]
-            bot_row = fb[y + 1] if y + 1 < ph else top_row
-            parts = []
-            prev_fg = None
-            prev_bg = None
-            for x in range(pw):
-                fg = top_row[x]
-                bg = bot_row[x]
-                if fg != prev_fg:
-                    parts.append(f"\x1b[38;2;{fg[0]};{fg[1]};{fg[2]}m")
-                    prev_fg = fg
-                if bg != prev_bg:
-                    parts.append(f"\x1b[48;2;{bg[0]};{bg[1]};{bg[2]}m")
-                    prev_bg = bg
-                parts.append("\u2580")
-            parts.append("\x1b[0m")
-            lines.append("".join(parts))
-        return lines
-
-    def _render_hud(self, engine: SamuraiEngine, width: int) -> List[str]:
+    def _render_hud(
+        self,
+        engine: SamuraiEngine,
+        width: int,
+        compact: bool,
+        active_qual: str,
+    ) -> List[str]:
         p = engine.player
         k = engine.katana
-        hp_bar = _bar(p.hp, p.max_hp, 10)
+        hp_bar = _bar(p.hp, p.max_hp, 8 if compact else 10)
         hp_rgb = "72;235;112" if p.hp > 60 else ("248;212;62" if p.hp > 30 else "245;68;68")
-
         dash_ready = "READY" if engine.dash_cooldown <= 0.0 else f"{engine.dash_cooldown:3.1f}s"
         dash_rgb = "96;240;255" if engine.dash_cooldown <= 0.0 else "140;145;160"
+        qual_tag = f"AUTO({active_qual.upper()})" if self.quality_setting == "auto" else active_qual.upper()
+        cam_tag = "3RD" if engine.camera_mode == "3rd" else "1ST"
 
-        seal_txt = "\x1b[38;2;96;255;168mSEAL: YES\x1b[0m" if p.has_seal else "\x1b[38;2;130;134;148mSEAL: NO \x1b[0m"
-        shrine_tag = "  \x1b[38;2;255;164;52m[FORGE SHRINE: -20%]\x1b[0m" if engine.near_forge_shrine() else ""
-        combo_tag = f"  \x1b[38;2;255;115;175m{engine.combo_count}x COMBO!\x1b[0m" if engine.combo_count >= 2 else ""
+        if compact:
+            l1 = (
+                f"\x1b[38;2;{hp_rgb}mHP:{p.hp:3d}\x1b[0m "
+                f"\x1b[38;2;248;206;62mK:{p.koban}\x1b[0m "
+                f"\x1b[38;2;126;226;255mO:{p.spirit_orbs}\x1b[0m "
+                f"\x1b[38;2;200;210;230m[{qual_tag}|{cam_tag}]\x1b[0m "
+                f"\x1b[38;2;245;82;86mFOES:{engine.remaining_hostiles()}\x1b[0m"
+            )
+            l2 = f"\x1b[38;2;152;158;178m{'[WASD]Move [Spc]Slash [U]Forge [P]Qual [V]View [H]Help [Esc]Quit'[:width]}\x1b[0m"
+            return [l1 + "\x1b[K", l2 + "\x1b[K"]
+
+        seal_txt = "\x1b[38;2;96;255;168mSEAL:YES\x1b[0m" if p.has_seal else "\x1b[38;2;130;134;148mSEAL:NO \x1b[0m"
+        shrine_tag = "  \x1b[38;2;255;164;52m[SHRINE:-20%]\x1b[0m" if engine.near_forge_shrine() else ""
+        combo_tag = f"  \x1b[38;2;255;115;175m{engine.combo_count}x COMBO\x1b[0m" if engine.combo_count >= 2 else ""
 
         sep = f"\x1b[38;2;92;98;120m{'=' * width}\x1b[0m"
-
         line1 = (
             f"\x1b[38;2;{hp_rgb}mHP {hp_bar} {p.hp:3d}\x1b[0m  "
             f"\x1b[38;2;248;206;62mKOBAN:{p.koban:4d}\x1b[0m  "
             f"\x1b[38;2;126;226;255mORBS:{p.spirit_orbs:2d}\x1b[0m  "
             f"\x1b[38;2;{dash_rgb}mDASH:{dash_ready}\x1b[0m  "
-            f"{seal_txt}{shrine_tag}{combo_tag}"
+            f"{seal_txt}  "
+            f"\x1b[38;2;186;196;222mQUAL:{qual_tag} CAM:{cam_tag}\x1b[0m"
+            f"{shrine_tag}{combo_tag}"
         )
 
         katana_badge = (
-            f"{k.name} [{k.rank_title}] "
-            f"| {k.steel.name} + {k.aura.name} "
+            f"{k.name} [{k.rank_title}] | {k.steel.name} + {k.aura.name} "
             f"| DMG:{k.slash_damage} RCH:{k.attack_reach:.1f}"
         )
         status = engine.status_message if engine.status_timer > 0.0 else katana_badge
-        status_w = max(16, width - 27)
+        status_w = max(16, width - 29)
         clipped = status[: status_w - 2] if len(status) > status_w - 2 else status
         line2 = (
             f"\x1b[38;2;240;244;252m{clipped:<{status_w}}\x1b[0m"
@@ -913,13 +1107,12 @@ class HDRenderer:
             f"\x1b[38;2;245;82;86mFOES:{engine.remaining_hostiles():2d}\x1b[0m"
         )
 
-        controls = "[WASD] Move [Q/E or Arrows] Turn [Space] Slash [C/Enter] Dash [G] Parry [T] Flourish [U] FORGE [L] Lantern [Esc] Quit"
+        controls = "[WASD]Move [Q/E|Arrows]Turn [Space]Slash [C]Dash [G]Parry [T]Flourish [U]FORGE [V]View [P]Quality [H]Help [Esc]Quit"
         line3 = f"\x1b[38;2;152;158;178m{controls[:width]}\x1b[0m"
-
         return [sep, line1 + "\x1b[K", line2 + "\x1b[K", line3 + "\x1b[K"]
 
     def render_title_screen(self, term_cols: int, term_rows: int) -> str:
-        width = max(60, min(term_cols, 108))
+        width = max(56, term_cols)
         banner = [
             r"  _  _______ _   _ ____  _____ ___  ",
             r" | |/ / ____| \ | / ___|| ____|_ _| ",
@@ -927,31 +1120,55 @@ class HDRenderer:
             r" | . \| |___| |\  |___) | |___ | |  ",
             r" |_|\_\_____|_| \_|____/|_____|___| ",
         ]
-        lines = ["\x1b[H\x1b[2J", ""]
+        lines = ["\x1b[H\x1b[2J"]
         for i, row in enumerate(banner):
-            r = 255
-            g = 86 + i * 32
-            b = 104 + i * 26
-            lines.append(f"\x1b[38;2;{r};{g};{b}m{row[:width].center(width)}\x1b[0m")
+            lines.append(f"\x1b[38;2;255;{86 + i * 32};{104 + i * 26}m{row[:width].center(width)}\x1b[0m")
+
+        lines.append(f"\x1b[38;2;248;206;62m{'SWORD SAINT - FULL-SCREEN 3D ASCII SAMURAI & KATANA FORGE'.center(width)}\x1b[0m")
+
+        if term_rows >= 26:
+            lines.append("")
+            for i, srow in enumerate(SAMURAI_TITLE_ART):
+                col = "222;192;110" if i < 3 else ("214;48;58" if i == 7 else "140;186;242")
+                lines.append(f"\x1b[38;2;{col}m{srow[:width].center(width)}\x1b[0m")
 
         lines.extend([
             "",
-            f"\x1b[38;2;248;206;62m{'SWORD SAINT  -  HD TRUECOLOR 3D SAMURAI & KATANA FORGE'.center(width)}\x1b[0m",
+            f"\x1b[38;2;200;206;222m{'[WASD] Walk  [Q/E|Arrows] Turn  [Space] Slash  [C] Dash  [G] Parry  [T] Flourish'.center(width)}\x1b[0m",
+            f"\x1b[38;2;255;166;204m{'[U] Open Katana Forge   |   [V] 3rd/1st Camera   |   [P] Switch Quality   |   [H] Help'.center(width)}\x1b[0m",
             "",
-            f"\x1b[38;2;230;236;248m{'Walk moonlit Japanese realms beneath Mt. Fuji, duel Ronin & Oni, and forge your blade.'.center(width)}\x1b[0m",
-            f"\x1b[38;2;255;166;204m{'Customize Steel, Elemental Auras, Tsuba Guard & Tsuka Wrap - live in TrueColor HD!'.center(width)}\x1b[0m",
-            "",
-            f"\x1b[38;2;126;226;255m{'SAMURAI CONTROLS'.center(width)}\x1b[0m",
-            f"\x1b[38;2;200;206;222m{'W/S/A/D : Walk & Strafe   |   Left/Right or Q/E : Turn Camera'.center(width)}\x1b[0m",
-            f"\x1b[38;2;200;206;222m{'Space : 3-Hit Katana Slash   |   C / Enter : Iaijutsu Dash-Slash'.center(width)}\x1b[0m",
-            f"\x1b[38;2;200;206;222m{'G : Parry / Guard   |   T : Flourish / Inspect Blade   |   U : OPEN KATANA FORGE'.center(width)}\x1b[0m",
-            f"\x1b[38;2;200;206;222m{'L : Lantern   |   M : Minimap   |   R : Restart   |   Esc : Quit'.center(width)}\x1b[0m",
-            "",
-            f"\x1b[38;2;96;255;168m{'>>> PRESS [SPACE] OR [ENTER] TO DRAW YOUR KATANA <<<'.center(width)}\x1b[0m",
+            f"\x1b[38;2;96;255;168m{'>>> PRESS [SPACE] OR [ENTER] TO PLAY  |  PRESS [U] TO ENTER FORGE <<<'.center(width)}\x1b[0m",
         ])
         return "\n".join(lines)
 
-    def _render_end_screen(self, engine: SamuraiEngine, width: int, height: int, victory: bool) -> str:
+    def _render_help_overlay(self, engine: SamuraiEngine, width: int, term_rows: int) -> str:
+        lines = [
+            "\x1b[H\x1b[2J",
+            "",
+            f"\x1b[38;2;248;206;62m{'=== KENSEI : SAMURAI MANUAL & CONTROLS ==='.center(width)}\x1b[0m",
+            "",
+            f"\x1b[38;2;126;226;255m{'MOVEMENT & CAMERA'.center(width)}\x1b[0m",
+            f"\x1b[38;2;220;226;240m{'W / S or Up / Down    : Walk Forward / Backward'.center(width)}\x1b[0m",
+            f"\x1b[38;2;220;226;240m{'A / D                 : Strafe Left / Right'.center(width)}\x1b[0m",
+            f"\x1b[38;2;220;226;240m{'Left / Right or Q / E : Turn Camera'.center(width)}\x1b[0m",
+            f"\x1b[38;2;220;226;240m{'V                     : Toggle 3rd-Person Samurai / 1st-Person Blade View'.center(width)}\x1b[0m",
+            "",
+            f"\x1b[38;2;255;116;132m{'KATANA COMBAT & FORGE'.center(width)}\x1b[0m",
+            f"\x1b[38;2;220;226;240m{'Space                 : 3-Hit Katana Combo Slash'.center(width)}\x1b[0m",
+            f"\x1b[38;2;220;226;240m{'C or Enter            : Iaijutsu Dash-Slash (Forward Lunge + Invulnerability)'.center(width)}\x1b[0m",
+            f"\x1b[38;2;220;226;240m{'G                     : Guard / Perfect Parry (Reflects DMG + Stuns + 25 Koban)'.center(width)}\x1b[0m",
+            f"\x1b[38;2;220;226;240m{'T                     : Flourish & Inspect your Custom Katana'.center(width)}\x1b[0m",
+            f"\x1b[38;2;220;226;240m{'U or Tab              : Open Katana Forge (Steel, Aura, Tsuba, Tsuka, Upgrades)'.center(width)}\x1b[0m",
+            "",
+            f"\x1b[38;2;96;255;168m{'DISPLAY & QUALITY'.center(width)}\x1b[0m",
+            f"\x1b[38;2;220;226;240m{'P                     : Cycle Quality (AUTO -> LOW -> MEDIUM -> HIGH -> ULTRA)'.center(width)}\x1b[0m",
+            f"\x1b[38;2;220;226;240m{'L : Paper Lantern   |   M : Minimap   |   R : Restart   |   Esc / X : Quit'.center(width)}\x1b[0m",
+            "",
+            f"\x1b[38;2;248;206;62m{'>>> PRESS [H], [SPACE], OR [ESC] TO RETURN TO GAME <<<'.center(width)}\x1b[0m",
+        ]
+        return "\n".join(lines[:term_rows])
+
+    def _render_end_screen(self, engine: SamuraiEngine, width: int, term_rows: int, victory: bool) -> str:
         mins = int(engine.elapsed_time // 60)
         secs = int(engine.elapsed_time % 60)
         k = engine.katana
@@ -980,7 +1197,11 @@ class HDRenderer:
             "",
             f"\x1b[38;2;126;226;255m{'Press [R] to Play Again (keeps Katana)   |   [Esc] or [X] to Quit'.center(width)}\x1b[0m",
         ]
-        return "\n".join(lines)
+        return "\n".join(lines[:term_rows])
+
+
+# Backwards-compatible alias
+HDRenderer = AsciiRenderer
 
 
 def _bar(value: int, maximum: int, length: int) -> str:

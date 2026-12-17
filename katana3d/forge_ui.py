@@ -128,15 +128,15 @@ class ForgeUI:
             except OSError:
                 pass
 
-    def render(self, engine: SamuraiEngine, term_cols: int, term_rows: int, ascii_mode: bool = False) -> str:
-        width = max(68, min(term_cols, 114))
+    def render(self, engine: SamuraiEngine, term_cols: int, term_rows: int, ascii_mode: bool = True) -> str:
+        width = max(62, term_cols)
         discount = engine.near_forge_shrine()
         k = engine.katana
         p = engine.player
 
         lines: List[str] = ["\x1b[H\x1b[2J"]
-        header_title = "=== SAMURAI KATANA FORGE & CUSTOMIZATION ==="
-        lines.append(f"\x1b[38;2;248;206;62m{header_title.center(width)}\x1b[0m")
+        header_title = "=== KENSEI : SAMURAI KATANA FORGE & CUSTOMIZATION ==="
+        lines.append(f"\x1b[38;2;248;206;62m{header_title[:width].center(width)}\x1b[0m")
 
         # Currency & Katana summary bar
         shrine_str = "  [SHRINE -20% ACTIVE!]" if discount else ""
@@ -154,18 +154,18 @@ class ForgeUI:
         lines.append(f"\x1b[38;2;152;220;255m{stats_line[:width].center(width)}\x1b[0m")
         lines.append(f"\x1b[38;2;86;92;114m{'-' * width}\x1b[0m")
 
-        # Live HD Horizontal Katana Preview!
-        lines.extend(self._render_live_katana_preview(engine, width, ascii_mode=ascii_mode))
+        # Live Pure-ASCII Horizontal Katana Preview (NO colored block grid!)
+        lines.extend(self._render_live_katana_preview(engine, width))
         lines.append(f"\x1b[38;2;86;92;114m{'-' * width}\x1b[0m")
 
-        # Tabs bar
+        # Tabs bar (pure foreground ANSI, no background grid fill)
         tab_parts = []
         for idx, label in enumerate(TABS):
             if idx == self.tab_index:
-                tab_parts.append(f"\x1b[48;2;196;42;48m\x1b[38;2;255;245;220m [{idx + 1}] {label} \x1b[0m")
+                tab_parts.append(f"\x1b[38;2;255;226;92m>>[{idx + 1}] {label}<<\x1b[0m")
             else:
-                tab_parts.append(f"\x1b[38;2;150;156;174m [{idx + 1}] {label} \x1b[0m")
-        lines.append("  " + "  ".join(tab_parts))
+                tab_parts.append(f"\x1b[38;2;142;148;168m  [{idx + 1}] {label}  \x1b[0m")
+        lines.append("  " + " ".join(tab_parts))
         lines.append("")
 
         # Active tab list
@@ -242,128 +242,123 @@ class ForgeUI:
         return f"{c_title}{prefix}{title[:25]:<25}\x1b[0m {c_badge}[{badge[:14]:<14}]\x1b[0m {c_desc}{desc[:max_desc]}\x1b[0m"
 
     def _render_live_katana_preview(
-        self, engine: SamuraiEngine, width: int, ascii_mode: bool = False
+        self, engine: SamuraiEngine, width: int, ascii_mode: bool = True
     ) -> List[str]:
-        """Render a crisp horizontal HD TrueColor preview of the currently forged katana."""
-        pw = width
-        ph = 14 if not ascii_mode else 7
-        bg_top: RGB = (16, 18, 28)
-        bg_bot: RGB = (28, 22, 34)
-        fb: List[List[RGB]] = [
-            [
-                (
-                    int(bg_top[0] + (bg_bot[0] - bg_top[0]) * (y / max(1, ph - 1))),
-                    int(bg_top[1] + (bg_bot[1] - bg_top[1]) * (y / max(1, ph - 1))),
-                    int(bg_top[2] + (bg_bot[2] - bg_top[2]) * (y / max(1, ph - 1))),
-                )
-                for _ in range(pw)
-            ]
-            for y in range(ph)
-        ]
-
+        """Render a crisp pure-ASCII horizontal preview of the Samurai's customized Katana."""
         k = engine.katana
         steel = k.steel
         aura = k.aura
         tsuba = k.tsuba
         tsuka = k.tsuka
 
-        mid_y = ph // 2
-        hilt_start = max(4, pw // 10)
-        hilt_end = hilt_start + max(10, pw // 7)
-        blade_max = int((pw - hilt_end - 6) * (0.72 + (k.reach - 1) * 0.07))
-        blade_end = min(pw - 3, hilt_end + blade_max)
+        rows = 7
+        chars: List[List[str]] = [[" "] * width for _ in range(rows)]
+        colors: List[List[RGB]] = [[(180, 188, 204)] * width for _ in range(rows)]
 
-        # Draw Tsuka (handle)
-        for x in range(hilt_start, hilt_end):
-            for dy in (-1, 0, 1):
-                y = mid_y + dy
-                if 0 <= y < ph:
-                    if x <= hilt_start + 1:
-                        fb[y][x] = tsuka.pommel_rgb
-                    else:
-                        diamond = ((x // 2) + abs(dy)) % 2 == 0
-                        fb[y][x] = tsuka.wrap_rgb if diamond else tsuka.under_rgb
+        def put(x: int, y: int, ch: str, col: RGB) -> None:
+            if 0 <= x < width and 0 <= y < rows:
+                chars[y][x] = ch
+                colors[y][x] = col
 
-        # Draw Tsuba (handguard)
-        guard_h = 4 if tsuba.shape in ("shogun", "dragon") else 3
-        if ascii_mode:
-            guard_h = 2
-        for dx in (0, 1, 2):
-            gx = hilt_end + dx
-            for dy in range(-guard_h, guard_h + 1):
-                gy = mid_y + dy
-                if 0 <= gx < pw and 0 <= gy < ph:
-                    if tsuba.shape == "dragon" and abs(dy) == guard_h and dx == 0:
-                        continue
-                    col = tsuba.accent_rgb if (abs(dy) >= guard_h - 1 or dx == 1) else tsuba.primary_rgb
-                    fb[gy][gx] = col
+        hilt_len = 12
+        blade_len = min(width - hilt_len - 18, 24 + (k.reach - 1) * 5)
+        blade_len = max(16, blade_len)
+        total_len = hilt_len + 5 + blade_len
+        x0 = max(2, (width - total_len) // 2)
+        mid_y = 3
 
-        # Draw Habaki collar
-        for x in range(hilt_end + 3, min(pw, hilt_end + 6)):
-            for dy in (-1, 0, 1):
-                if 0 <= mid_y + dy < ph:
-                    fb[mid_y + dy][x] = (228, 186, 68)
+        # 1. Tsuka (Diamond silk-wrapped katana hilt + kashira pommel + golden menuki)
+        put(x0, mid_y, "o", tsuka.pommel_rgb)
+        put(x0 + 1, mid_y, "[", tsuka.pommel_rgb)
+        for i in range(2, hilt_len):
+            ch = "X" if i % 2 == 0 else "="
+            col = tsuka.wrap_rgb if i % 2 == 0 else tsuka.under_rgb
+            if i == hilt_len // 2:
+                ch, col = "*", (244, 200, 64)  # Golden Menuki ornament
+            put(x0 + i, mid_y, ch, col)
+            put(x0 + i, mid_y - 1, "_", tsuka.wrap_rgb)
+            put(x0 + i, mid_y + 1, "-", tsuka.wrap_rgb)
 
-        # Draw Curved Katana Blade
-        span = max(1, blade_end - (hilt_end + 6))
-        for x in range(hilt_end + 6, blade_end):
-            t = (x - (hilt_end + 6)) / span
-            # Gentle upward sori curve
-            curve_y = mid_y - int(round((t * t) * (2.4 if not ascii_mode else 1.0)))
-            taper_tip = t > 0.88
-            rows_dy = [0] if taper_tip else [-1, 0, 1]
-            for dy in rows_dy:
-                y = curve_y + dy
-                if not (0 <= y < ph):
-                    continue
-                if dy == 1:
-                    col = steel.edge_rgb
-                elif dy == -1:
-                    col = steel.spine_rgb
-                else:
-                    col = steel.body_rgb
-                    if steel.id == "damascus":
-                        wave = math.sin(t * 24.0) * 0.5 + 0.5
-                        col = (
-                            int(steel.spine_rgb[0] * (1 - wave) + steel.edge_rgb[0] * wave),
-                            int(steel.spine_rgb[1] * (1 - wave) + steel.edge_rgb[1] * wave),
-                            int(steel.spine_rgb[2] * (1 - wave) + steel.edge_rgb[2] * wave),
-                        )
-                fb[y][x] = col
+        # 2. Tsuba (Custom handguard geometry in pure ASCII)
+        gx = x0 + hilt_len
+        if tsuba.shape == "dragon":
+            put(gx, mid_y - 2, "/", tsuba.accent_rgb)
+            put(gx, mid_y - 1, "<", tsuba.primary_rgb)
+            put(gx, mid_y, "*", tsuba.accent_rgb)
+            put(gx, mid_y + 1, "<", tsuba.primary_rgb)
+            put(gx, mid_y + 2, "\\", tsuba.accent_rgb)
+        elif tsuba.shape == "lotus":
+            put(gx, mid_y - 2, "{", tsuba.accent_rgb)
+            put(gx, mid_y - 1, "(", tsuba.primary_rgb)
+            put(gx, mid_y, "@", tsuba.accent_rgb)
+            put(gx, mid_y + 1, "(", tsuba.primary_rgb)
+            put(gx, mid_y + 2, "}", tsuba.accent_rgb)
+        elif tsuba.shape == "shogun":
+            put(gx, mid_y - 2, "*", tsuba.accent_rgb)
+            put(gx, mid_y - 1, "[", tsuba.primary_rgb)
+            put(gx, mid_y, "#", tsuba.accent_rgb)
+            put(gx, mid_y + 1, "[", tsuba.primary_rgb)
+            put(gx, mid_y + 2, "*", tsuba.accent_rgb)
+        else:  # Classic round iron disc
+            put(gx, mid_y - 1, "(", tsuba.accent_rgb)
+            put(gx, mid_y, "|", tsuba.primary_rgb)
+            put(gx, mid_y + 1, "(", tsuba.accent_rgb)
 
-            # Elemental Aura sparkles around preview blade
-            if aura.id != "none" and (x % 4 == 0):
-                ay = curve_y - 2 if (x % 8 == 0) else curve_y + 2
-                if 0 <= ay < ph:
-                    fb[ay][x] = aura.particle_rgb
+        # 3. Habaki brass collar
+        put(gx + 1, mid_y - 1, "_", (236, 192, 68))
+        put(gx + 1, mid_y, "=", (248, 212, 86))
+        put(gx + 2, mid_y, "]", (236, 192, 68))
+        put(gx + 1, mid_y + 1, "-", (236, 192, 68))
 
-        # Encode preview buffer
+        # 4. Curved Katana Blade (Spine, Bo-Hi groove, Damascus wave, Wavy Hamon edge, Kissaki tip)
+        bx0 = gx + 3
+        for i in range(blade_len):
+            frac = i / max(1, blade_len - 1)
+            y = mid_y
+            x = bx0 + i
+            if i == blade_len - 1:
+                put(x, y, ">", steel.sheen_rgb)
+                put(x - 1, y - 1, "\\", steel.spine_rgb)
+                put(x - 1, y + 1, "/", steel.edge_rgb)
+            elif i == blade_len - 2:
+                put(x, y, "=", steel.edge_rgb)
+                put(x, y - 1, "_", steel.spine_rgb)
+                put(x, y + 1, "/", steel.edge_rgb)
+            else:
+                put(x, y - 1, "_" if (i % 5 != 0) else "-", steel.spine_rgb)
+                body_ch = "~" if steel.id == "damascus" else ("-" if (0.08 < frac < 0.85) else "=")
+                put(x, y, body_ch, steel.body_rgb)
+                edge_ch = "~" if (i % 3 == 0) else "="
+                put(x, y + 1, edge_ch, steel.edge_rgb)
+
+            # Live Elemental Aura ASCII accents above & below blade
+            if aura.id != "none" and i % 4 == 1:
+                if aura.id == "flame":
+                    put(x, y - 2, "^" if i % 8 == 1 else "*", aura.particle_rgb)
+                elif aura.id == "frost":
+                    put(x, y - 2, "*", aura.particle_rgb)
+                    put(x, y + 2, "+", aura.glow_rgb)
+                elif aura.id == "lightning":
+                    put(x, y - 2, "/" if i % 8 == 1 else "\\", aura.particle_rgb)
+                    put(x, y + 2, "*", aura.glow_rgb)
+                else:  # sakura
+                    put(x, y - 2, "*", aura.particle_rgb)
+                    put(x, y + 2, ",", aura.glow_rgb)
+
         out: List[str] = []
-        if ascii_mode:
-            for y in range(ph):
-                parts = []
-                for x in range(pw):
-                    r, g, b = fb[y][x]
-                    ch = "=" if y == mid_y and hilt_start <= x < blade_end else " "
-                    parts.append(f"\x1b[38;2;{r};{g};{b}m{ch}")
-                out.append("".join(parts) + "\x1b[0m")
-            return out
-
-        for y in range(0, ph, 2):
-            top = fb[y]
-            bot = fb[y + 1] if y + 1 < ph else top
+        for y in range(rows):
             parts: List[str] = []
-            prev_fg: Optional[RGB] = None
-            prev_bg: Optional[RGB] = None
-            for x in range(pw):
-                fg, bg = top[x], bot[x]
-                if fg != prev_fg:
-                    parts.append(f"\x1b[38;2;{fg[0]};{fg[1]};{fg[2]}m")
-                    prev_fg = fg
-                if bg != prev_bg:
-                    parts.append(f"\x1b[48;2;{bg[0]};{bg[1]};{bg[2]}m")
-                    prev_bg = bg
-                parts.append("\u2580")
+            prev: Optional[RGB] = None
+            for x in range(width):
+                ch = chars[y][x]
+                if ch == " ":
+                    parts.append(" ")
+                    continue
+                rgb = colors[y][x]
+                if rgb != prev:
+                    parts.append(f"\x1b[38;2;{rgb[0]};{rgb[1]};{rgb[2]}m")
+                    prev = rgb
+                parts.append(ch)
             parts.append("\x1b[0m")
             out.append("".join(parts))
         return out

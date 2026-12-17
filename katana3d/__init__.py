@@ -1,3 +1,3 @@
-"""KENSEI (Sword Saint) — Ultra-Detailed HD TrueColor 3D Samurai & Katana Forge."""
+"""KENSEI (Sword Saint) — Full-Screen 3D Pure-ASCII Samurai & Katana Forge."""
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"

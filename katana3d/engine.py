@@ -130,6 +130,9 @@ class SamuraiEngine:
         # UI/Mode flags
         self.show_minimap: bool = True
         self.forge_open: bool = False
+        self.help_open: bool = False
+        self.camera_mode: str = "3rd"  # '3rd' (full Samurai visible) or '1st' (close-up blade)
+        self.is_moving: bool = False
         self.game_over: bool = False
         self.victory: bool = False
 
@@ -385,7 +388,8 @@ class SamuraiEngine:
         return hit.distance >= d - 0.12
 
     def move_player(self, forward: float, strafe: float, turn: float, dt: float) -> None:
-        if self.game_over or self.victory or self.forge_open:
+        if self.game_over or self.victory or self.forge_open or self.help_open:
+            self.is_moving = False
             return
 
         if turn != 0.0:
@@ -406,10 +410,23 @@ class SamuraiEngine:
             self.player.y += vy
             moved = moved or abs(vy) > 1e-5
 
+        self.is_moving = moved
         if moved:
             self.player.walk_bob += dt * 10.0
         else:
             self.player.walk_bob *= max(0.0, 1.0 - dt * 7.0)
+
+    def toggle_camera(self) -> None:
+        self.camera_mode = "1st" if self.camera_mode == "3rd" else "3rd"
+        label = "3rd-Person Samurai View" if self.camera_mode == "3rd" else "1st-Person Blade Close-Up"
+        self.set_status(f"Camera switched: {label}", 2.0)
+
+    def toggle_help(self) -> None:
+        if self.game_over or self.victory:
+            return
+        self.help_open = not self.help_open
+        if self.help_open:
+            self.forge_open = False
 
     def toggle_forge(self) -> None:
         if self.game_over or self.victory:
@@ -581,7 +598,7 @@ class SamuraiEngine:
         if self.game_over or self.victory:
             return
         dt = min(dt, 0.1)
-        if self.forge_open:
+        if self.forge_open or self.help_open:
             return
 
         self.elapsed_time += dt

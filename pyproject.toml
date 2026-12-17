@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kensei"
-version = "2.0.0"
-description = "KENSEI (Sword Saint) — Ultra-Detailed HD TrueColor 3D Samurai Raycaster & Katana Forge in the Terminal"
+version = "2.1.0"
+description = "KENSEI (Sword Saint) — Full-Screen 3D Pure-ASCII Samurai & Customizable Katana Forge CLI"
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
