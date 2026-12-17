@@ -1,3 +1,3 @@
-"""KATANA TERMINAL 3D — HD TrueColor 3D Samurai Raycaster & Katana Forge."""
+"""KENSEI (Sword Saint) — Ultra-Detailed HD TrueColor 3D Samurai & Katana Forge."""
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
